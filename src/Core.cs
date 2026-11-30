@@ -11,7 +11,7 @@ namespace LumaBar
     {
         public GlassSettings Glass = new GlassSettings();
         // Animation choice is independent from detection dwell/cooldown and glass.
-        public string Transition = "standard";
+        public string Transition = "soft";
         public bool MouseGlow = true;
         public int MouseGlowRadius = 100;
         public int MouseGlowStrength = 25;

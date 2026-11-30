@@ -1,4 +1,5 @@
 {
+  "Transition": "soft",
   "MouseGlow": true,
   "MouseGlowRadius": 100,
   "MouseGlowStrength": 25,

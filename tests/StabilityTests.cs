@@ -110,10 +110,10 @@ namespace LumaBar
             Settings original = new Settings(); original.Validate();
             string glass = Files.Json.Serialize(original.Glass);
             string timing = original.SourceStableMilliseconds + ":" + original.MinimumSwitchMilliseconds;
-            Check(original.TransitionMilliseconds == 180, "existing settings retain the 180ms default blend");
-            original.Transition = "soft"; original.Validate();
-            Check(original.TransitionMilliseconds == 280 && Files.Json.Serialize(original.Glass) == glass && timing == original.SourceStableMilliseconds + ":" + original.MinimumSwitchMilliseconds,
-                "soft animation changes neither glass nor detection timing");
+            Check(original.Transition == "soft" && original.TransitionMilliseconds == 280, "fresh settings use the 280ms soft blend");
+            original.Transition = "standard"; original.Validate();
+            Check(original.TransitionMilliseconds == 180 && Files.Json.Serialize(original.Glass) == glass && timing == original.SourceStableMilliseconds + ":" + original.MinimumSwitchMilliseconds,
+                "explicit standard animation preserves glass and detection timing");
             original.Transition = "off"; original.Validate();
             using (TaskbarBlend disabled = new TaskbarBlend()) { disabled.Begin(original.TransitionMilliseconds); Check(!disabled.Active, "disabled animation creates no taskbar overlays"); }
             Settings loaded = Files.Json.Deserialize<Settings>(Files.Json.Serialize(original)); loaded.Validate();
@@ -125,10 +125,10 @@ namespace LumaBar
             {
                 TabControl pages = (TabControl)preferences.Controls[0];
                 ComboBox animation = (ComboBox)pages.TabPages[0].Controls.Find("Transition", true)[0];
-                Check(animation.SelectedIndex == 0 && animation.AccessibleName == "过渡动画", "animation selector defaults to current effect and has an accessible name");
-                animation.SelectedIndex = 1; preferences.Show(); Pump();
+                Check(animation.SelectedIndex == 1 && animation.AccessibleName == "过渡动画", "animation selector defaults to soft and has an accessible name");
+                animation.SelectedIndex = 0; preferences.Show(); Pump();
                 foreach(Control control in preferences.Controls) if(control is Button && control.Text == "保存并应用") ((Button)control).PerformClick();
-                Check(saved.Transition == "soft" && Files.Json.Serialize(saved.Glass) == glass, "saving animation preserves all glass values");
+                Check(saved.Transition == "standard" && Files.Json.Serialize(saved.Glass) == glass, "saving an explicit standard animation preserves all glass values");
             }
             string eventName = @"Local\LumaBar-Test-Activate-" + Guid.NewGuid().ToString("N");
             FakeStore store = new FakeStore();

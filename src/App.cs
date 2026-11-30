@@ -15,7 +15,7 @@ namespace LumaBar
 {
     internal static class Program
     {
-        internal const string BuildVersion = "0.6.15.9";
+        internal const string BuildVersion = "0.6.15.10";
         internal static string ActivationName { get { return @"Local\LumaBar-Activate-" + WindowsIdentity.GetCurrent().User.Value; } }
         internal static bool RequestActivation(string eventName = null)
         {
@@ -846,7 +846,7 @@ namespace LumaBar
             AddLabel(timing, "过渡动画", 16, 75, 238, 25);
             transition = new ModernComboBox { Name = "Transition", AccessibleName = "过渡动画", DropDownStyle = ComboBoxStyle.DropDownList,
                 Location = new Point(320, 70), Size = new Size(274, 32) };
-            transition.Items.AddRange(new object[] { "标准（当前效果）", "柔和", "关闭" });
+            transition.Items.AddRange(new object[] { "标准", "柔和（默认）", "关闭" });
             transition.SelectedIndex = settings.Transition == "soft" ? 1 : settings.Transition == "off" ? 2 : 0;
             timing.Controls.Add(transition);
             AddLabel(timing, "只改变外观过渡，明暗判断速度和玻璃参数独立设置。", 16, 101, 562, 24, muted: true);
