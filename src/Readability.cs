@@ -178,16 +178,16 @@ namespace LumaBar
         internal bool Ready { get; private set; }
         internal MaterialScene Current { get; private set; }
         private MaterialScene pending;
-        private long context, since, lastAt = -100000;
+        internal long FirstSeen { get; private set; }
+        private long context, lastAt = -100000;
         private int samples;
-        internal void Observe(MaterialScene scene, long source, Tone? wanted, Tone actual, long now, int dwell)
+        internal void Observe(MaterialScene scene, long source, long now, bool restoreGeometryVerified = false)
         {
             if (samples == 0 || pending != scene || context != source || now - lastAt > 1200)
-            { pending = scene; context = source; since = now; samples = 0; }
+            { pending = scene; context = source; FirstSeen = now; samples = 0; }
             samples++; lastAt = now;
-            Ready = false;
-            if (samples < 2 || now - since < dwell || (wanted.HasValue && wanted.Value != actual)) return;
-            Current = pending; Ready = true;
+            Ready = samples >= 2 || (restoreGeometryVerified && scene == MaterialScene.Window && Current == MaterialScene.Maximized);
+            if (Ready) Current = pending;
         }
         internal void ResetPending() { samples = 0; Ready = false; }
     }

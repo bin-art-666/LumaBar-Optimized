@@ -133,11 +133,28 @@ namespace LumaBar
         private long fastWindow;
         private long fastUntil = -1;
         private bool candidateFast;
+        private long? knownWallpaper;
+        private Tone knownWallpaperTone;
+        internal bool CanRestoreKnownWallpaper(long context, double brightness, Tone current, long now)
+        {
+            return lastSource == false && knownWallpaper == context && knownWallpaperTone != current &&
+                now - lastSwitch >= settings.SourceMinimumSwitchMilliseconds &&
+                (knownWallpaperTone == Tone.Light ? brightness >= settings.LightThreshold : brightness <= settings.DarkThreshold);
+        }
+        internal Tone? RestoreKnownWallpaper(long context, double brightness, Tone current, long now)
+        {
+            if (!CanRestoreKnownWallpaper(context, brightness, current, now)) return null;
+            Reset();
+            lastSource = true;
+            fastUntil = -1;
+            lastSwitch = now;
+            return knownWallpaperTone;
+        }
         private readonly List<double> history = new List<double>();
 
         internal bool HasPendingDecision { get { return candidate.HasValue; } }
         public DecisionEngine(Settings settings) { this.settings = settings; }
-        public void Reset() { candidate = null; history.Clear(); observedWindow = 0; lastObservation = -100000; }
+        public void Reset() { candidate = null; history.Clear(); knownWallpaper = null; observedWindow = 0; lastObservation = -100000; }
 
         public Tone? Observe(long window, double brightness, Tone current, long now)
         { return Observe(window, brightness, current, now, false); }
@@ -151,7 +168,9 @@ namespace LumaBar
         public Tone? Observe(long window, double brightness, Tone current, long now, bool explicitRule, bool wallpaperSource, bool commitAllowed)
         { return ObserveCore(window, brightness, current, now, explicitRule, true, wallpaperSource, commitAllowed); }
 
-        private Tone? ObserveCore(long window, double brightness, Tone current, long now, bool explicitRule, bool trackSource, bool wallpaperSource, bool commitAllowed)
+        internal Tone? ObserveScene(long window, double brightness, Tone current, long now, bool explicitRule, bool wallpaperSource, bool settled, bool sceneChanged)
+        { return ObserveCore(window, brightness, current, now, explicitRule, true, wallpaperSource, settled, sceneChanged); }
+        private Tone? ObserveCore(long window, double brightness, Tone current, long now, bool explicitRule, bool trackSource, bool wallpaperSource, bool commitAllowed, bool sceneChanged = false)
         {
             if (trackSource)
             {
@@ -172,6 +191,7 @@ namespace LumaBar
             else if (filtered >= settings.LightThreshold) desired = Tone.Light;
             if (desired == current)
             {
+                if (trackSource && wallpaperSource) { knownWallpaper = window; knownWallpaperTone = current; }
                 candidate = null;
                 if (history.Count == 3 && fastWindow == window) fastUntil = -1;
                 return null;
@@ -189,10 +209,12 @@ namespace LumaBar
                     explicitRule || now - windowSince < settings.StableMilliseconds ? settings.StableMilliseconds : settings.ContentStableMilliseconds;
                 return null;
             }
-            if (history.Count < (candidateFast ? 2 : 3) || now - candidateSince < requiredDwell ||
+            bool clearScene = sceneChanged && candidateFast && history.Count >= 2 &&
+                (history.All(v => v >= settings.LightThreshold + .08) || history.All(v => v <= settings.DarkThreshold - .08));
+            if (history.Count < (candidateFast ? 2 : 3) || (!clearScene && now - candidateSince < requiredDwell) ||
                 now - lastSwitch < (candidateFast ? settings.SourceMinimumSwitchMilliseconds : settings.MinimumSwitchMilliseconds)) return null;
             // Accumulate stability during the window animation without consuming a switch or cooldown.
-            if (!commitAllowed) return null;
+            if (!commitAllowed && !clearScene) return null;
             candidate = null;
             fastUntil = -1;
             lastSwitch = now;

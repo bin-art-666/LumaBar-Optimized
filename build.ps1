@@ -17,7 +17,7 @@ try {
     if (!(Test-Path -LiteralPath $testMaterialDll) -or (Get-FileHash -LiteralPath $testMaterialDll -Algorithm SHA256).Hash -ne $expectedHash) {
         Copy-Item -LiteralPath $materialDll -Destination $testMaterialDll -Force
     }
-    & $compiler /nologo /warn:4 /warnaserror+ /optimize+ /target:exe /main:LumaBar.Tests /platform:x64 /win32manifest:src\app.manifest /win32icon:assets\LumaBar.ico /resource:assets\LumaBar.ico,LumaBar.ico /resource:assets\LumaBar.png,LumaBar.png /out:tests\bin\LumaBar.Tests.exe @references src\Core.cs src\Native.cs src\Wallpaper.cs src\Storage.cs src\App.cs src\Materials.cs src\AppearanceEditor.cs src\Readability.cs src\TaskbarBlend.cs src\TaskbarGlow.cs src\Ui.cs src\TintPicker.cs src\Activity.cs src\Update.cs tests\Tests.cs tests\StabilityTests.cs tests\UpdateTests.cs tests\GlowTests.cs
+    & $compiler /nologo /warn:4 /warnaserror+ /optimize+ /target:exe /main:LumaBar.Tests /platform:x64 /win32manifest:src\app.manifest /win32icon:assets\LumaBar.ico /resource:assets\LumaBar.ico,LumaBar.ico /resource:assets\LumaBar.png,LumaBar.png /out:tests\bin\LumaBar.Tests.exe @references src\Core.cs src\Native.cs src\Wallpaper.cs src\Storage.cs src\App.cs src\Materials.cs src\AppearanceEditor.cs src\Readability.cs src\TaskbarBlend.cs src\TaskbarGlow.cs src\Ui.cs src\TintPicker.cs src\Activity.cs src\Update.cs tests\Tests.cs tests\StabilityTests.cs tests\UpdateTests.cs tests\GlowTests.cs tests\SceneLatency.cs
     if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
     & .\tests\bin\LumaBar.Tests.exe
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }

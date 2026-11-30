@@ -149,6 +149,10 @@ namespace LumaBar
                 }
                 if (args.Length == 1 && args[0] == "--shell") { ShellTest(); return 0; }
                 if (args.Length == 1 && args[0] == "--blend") { BlendNativeTest(); return 0; }
+                if (args.Length == 1 && args[0] == "--scene-latency") { SceneLatencyTest(); return 0; }
+                if (args.Length == 2 && args[0] == "--scene-latency") { SceneLatencyTest(Int32.Parse(args[1])); return 0; }
+                if (args.Length == 1 && args[0] == "--recovery-latency") { SceneLatencyTest(3, true); return 0; }
+                if (args.Length == 1 && args[0] == "--restore-fade") { SceneLatencyTest(3, false, true); return 0; }
                 if (args.Length == 2 && args[0] == "--transition") { TransitionShellTest(args[1]); return 0; }
                 if (args.Length == 1 && args[0] == "--materials") { MaterialsShellTest(); return 0; }
                 if (args.Length == 1 && args[0] == "--material-watchdog") { MaterialWatchdogTest(); return 0; }
@@ -357,6 +361,14 @@ namespace LumaBar
                     Check(!blend.Active || Native.GetForegroundWindow() == foreground, "taskbar capture and passive display keep foreground focus");
                     background.Left += 20; Pump();
                     Check(!blend.Active, "moving the tracked native window cancels a stale taskbar image");
+                    blend.Begin(280, true, true);
+                    if (blend.Active)
+                    {
+                        background.Left += 18;
+                        Check(!blend.CancelIfForegroundChanged() && blend.Active,
+                            "soft restore continues while the same ordinary window moves above an exposed taskbar");
+                        blend.Cancel();
+                    }
                     blend.Begin();
                     System.Diagnostics.Stopwatch timeout = System.Diagnostics.Stopwatch.StartNew();
                     while (blend.Active && timeout.ElapsedMilliseconds < 1500) { Application.DoEvents(); Thread.Sleep(5); }
@@ -892,10 +904,11 @@ namespace LumaBar
                     materialSubmitted = true;
                 });
                 Console.WriteLine("Taskbar foreground notification elapsed: {0}ms", foreground.ElapsedMilliseconds);
-                Check(materialSubmitted, "taskbar completion triggers coordinated material commit");
+                Check(!materialSubmitted, "UI returns before Explorer finishes the coordinated refresh");
                 System.Diagnostics.Stopwatch wait = System.Diagnostics.Stopwatch.StartNew();
                 while ((!Native.WaitForThemeRefresh(0) || !receiver.Sections.Contains("ImmersiveColorSet")) && wait.ElapsedMilliseconds < 5000)
                 { Application.DoEvents(); Thread.Sleep(5); }
+                Check(materialSubmitted, "taskbar completion triggers coordinated material commit");
                 Check(receiver.Sections.Contains("ImmersiveColorSet"), "background notifications still reach normal windows");
                 Check(!receiver.Sections.Contains("TraySettings"), "normal-window notification retains original message contract");
             }

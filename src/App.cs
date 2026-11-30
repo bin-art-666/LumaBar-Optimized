@@ -15,7 +15,7 @@ namespace LumaBar
 {
     internal static class Program
     {
-        internal const string BuildVersion = "0.6.15.0";
+        internal const string BuildVersion = "0.6.15.9";
         internal static string ActivationName { get { return @"Local\LumaBar-Activate-" + WindowsIdentity.GetCurrent().User.Value; } }
         internal static bool RequestActivation(string eventName = null)
         {
@@ -95,13 +95,19 @@ namespace LumaBar
         private Settings settings;
         private MaterialController materials;
         private MaterialScene materialScene = MaterialScene.Desktop;
+        private IntPtr maximizedWindow;
         private readonly SceneCoordinator sceneCoordinator = new SceneCoordinator();
         private readonly VisualTransitionGate visualTransition = new VisualTransitionGate();
         private readonly SamplingCadence cadence = new SamplingCadence();
         private readonly ForegroundActivity activity;
+        private readonly RecoveryGeometryWatch recoveryGeometry = new RecoveryGeometryWatch();
+        private long lastReadAt = -1, candidateReadGap, candidateReadCost, candidateSavedWait;
+        private bool activityTickQueued;
+        private long lastActivityTick = -1000;
         private readonly TaskbarBlend blend = new TaskbarBlend();
         private readonly TaskbarGlow glow;
         private string visualKey;
+        private long sceneSeenAt = -1, sceneConfirmedAt;
         private GlassSettings previewGlass;
         private bool? previewGlowEnabled;
         private int previewGlowRadius, previewGlowStrength;
@@ -202,7 +208,7 @@ namespace LumaBar
                     if (notice != null) tray.ShowBalloonTip(5000,"LumaBar 更新",notice,ToolTipIcon.Info);
                 }
             };
-            activity = new ForegroundActivity(WakeSampling);
+            activity = new ForegroundActivity(OnForegroundActivity);
             glow = new TaskbarGlow(delegate { return (previewGlowEnabled ?? this.settings.MouseGlow) && mode != "仅检测（不修改）" && !paused && !sessionLocked && !suspended && !restoring && !exiting && recoveryAt < 0 && !blend.Active; }, delegate { return controller.Current.Tone == Tone.Light; }, radius: delegate { return previewGlowEnabled.HasValue ? previewGlowRadius : this.settings.MouseGlowRadius; }, strength: delegate { return previewGlowEnabled.HasValue ? previewGlowStrength : this.settings.MouseGlowStrength; });
             activationWait = ThreadPool.RegisterWaitForSingleObject(activation, delegate { Dispatch(ShowWindow); }, null, Timeout.Infinite, false);
             shutdown = new EventWaitHandle(false,EventResetMode.AutoReset,ShutdownName(Process.GetCurrentProcess().Id));
@@ -221,11 +227,23 @@ namespace LumaBar
             Files.Log("Started. No images or window titles are recorded.");
         }
 
+        private void OnForegroundActivity()
+        {
+            WakeSampling();
+            if (activityTickQueued || restoring || exiting || clock.ElapsedMilliseconds - lastActivityTick < 30) return;
+            activityTickQueued = true;
+            Dispatch(delegate {
+                activityTickQueued = false;
+                lastActivityTick = clock.ElapsedMilliseconds;
+                Tick();
+            });
+        }
         private void WakeSampling()
         {
             if (restoring || exiting) return;
+            recoveryGeometry.Wake();
             cadence.Wake(clock.ElapsedMilliseconds);
-            timer.Interval = Math.Min(40,settings.PollMilliseconds);
+            timer.Interval = Math.Min(16,settings.PollMilliseconds);
         }
         private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
         {
@@ -256,28 +274,47 @@ namespace LumaBar
             catch (Exception error) { Report(error); return false; }
         }
         private bool CanApplyAppearance
-        { get { return mode != "仅检测（不修改）" && !paused && !sessionLocked && !suspended && !restoring && !exiting && !SystemInformation.HighContrast && sceneCoordinator.Ready && !visualTransition.Waiting; } }
+        { get { return mode != "仅检测（不修改）" && !paused && !sessionLocked && !suspended && !restoring && !exiting && !SystemInformation.HighContrast && sceneCoordinator.Ready; } }
         private MaterialPlan PrepareAppearance(Tone tone)
         {
             GlassSettings glass = previewGlass ?? settings.Glass;
             MaterialPlan plan = ReadabilityPolicy.Capture(glass, materialScene, tone);
             string key = plan.Key;
-            if (visualKey != null && visualKey != key) { glow.Clear(); blend.Begin(settings.TransitionMilliseconds); }
+            if (visualKey != null && visualKey != key)
+            {
+                glow.Clear();
+                blend.Begin(settings.TransitionMilliseconds, settings.Transition == "soft", materialScene == MaterialScene.Window);
+            }
             visualKey = key;
             return plan;
         }
-        private void ApplyMaterials(bool force = false)
+        private void ApplyMaterials(bool force = false, bool afterNotification = false)
         {
-            if (!CanApplyAppearance) return;
-            GlassSettings glass = previewGlass ?? settings.Glass;
-            MaterialPlan plan = PrepareAppearance(controller.Current.Tone);
-            if (materials == null && glass.Enabled) materials = new MaterialController();
+            if (!CanApplyAppearance || (Native.NotifyingTaskbars && !afterNotification)) return;
+            SubmitMaterials(PrepareAppearance(controller.Current.Tone), force);
+        }
+        private void SubmitMaterials(MaterialPlan plan, bool force)
+        {
+            if (materials == null && plan.Enabled) materials = new MaterialController();
             if (materials != null)
             {
                 long submitted = materials.Apply(plan, force);
                 blend.WhenReady(delegate { return materials.AppliedSequence >= submitted; });
             }
             else blend.WhenReady(delegate { return true; });
+            if (sceneSeenAt >= 0)
+            {
+                long seen = sceneSeenAt, confirmed = sceneConfirmedAt, submitted = clock.ElapsedMilliseconds;
+                MaterialScene scene = materialScene;
+                sceneSeenAt = -1;
+                if (blend.Active) blend.OnFirstFade = delegate {
+                    long first = clock.ElapsedMilliseconds;
+                    ThreadPool.QueueUserWorkItem(delegate {
+                        Files.Log(String.Format("Scene {0}: observed_ms={1}, confirmed_ms={2}, submitted_ms={3}, first_alpha_ms={4}",
+                            scene, seen, confirmed, submitted, first));
+                    });
+                };
+            }
         }
         internal static void RestoreBoth(Action material, Action theme)
         {
@@ -293,7 +330,7 @@ namespace LumaBar
             if (errors.Count > 0) throw new AggregateException("部分恢复未完成，请重试。", errors);
         }
         private void ClearManagedAppearance() { glow.Clear(); blend.Cancel(); visualKey = null; }
-        private void ResetDecisions() { engine.Reset(); sceneCoordinator.ResetPending(); visualTransition.Reset(); }
+        private void ResetDecisions() { sceneSeenAt = -1; engine.Reset(); sceneCoordinator.ResetPending(); visualTransition.Reset(); }
         private void SetPaused(bool value)
         {
             paused = value;
@@ -372,12 +409,17 @@ namespace LumaBar
         }
         private void CommitTheme(Tone tone)
         {
+            MaterialPlan prepared = null;
             if (tone != controller.Current.Tone)
             {
-                if (CanApplyAppearance) PrepareAppearance(tone);
+                if (CanApplyAppearance) prepared = PrepareAppearance(tone);
                 if (materials != null) materials.InvalidatePending();
             }
-            controller.Apply(tone, delegate { ApplyMaterials(true); });
+            // The old pixels are already on the passive overlay. Queue the matching
+            // glass while Explorer processes the theme change; reconcile once it replies.
+            if (prepared != null && prepared.Custom && prepared.Scene == MaterialScene.Window &&
+                blend.Active) SubmitMaterials(prepared, true);
+            controller.Apply(tone, delegate { ApplyMaterials(true, true); });
         }
         private void UpdateMaterialStatus()
         {
@@ -496,6 +538,8 @@ namespace LumaBar
             if (exiting) return;
             ClearManagedAppearance();
             ResetDecisions();
+            activity.Reconnect();
+            recoveryGeometry.Start();
             cadence.Wake(clock.ElapsedMilliseconds);
             WallpaperSampler.Invalidate();
             if (materials != null) { materials.InvalidatePending(); materials.Retry(); }
@@ -579,7 +623,14 @@ namespace LumaBar
                     if (mode != "仅检测（不修改）") controller.Refresh();
                 }
                 // Leave the UI timer free to fade at display cadence; thumbnail reads can take 30ms.
-                if (blend.Active) { timer.Interval = 40; return; }
+                if (blend.Active && !blend.CancelIfForegroundChanged()) { timer.Interval = 40; return; }
+                long idleWaitSaved = 0;
+                if (recoveryGeometry.Active)
+                {
+                    IntPtr active = Native.GetForegroundWindow();
+                    if (!recoveryGeometry.NeedsSample(active, Native.FrameOf(active), Native.IsZoomed(active), clock.ElapsedMilliseconds)) return;
+                    idleWaitSaved = recoveryGeometry.RemainingIdleWait(clock.ElapsedMilliseconds);
+                }
                 Tone current = controller.Current.Tone;
                 Settings samplingSettings = settings;
                 if (previewGlass != null)
@@ -587,7 +638,9 @@ namespace LumaBar
                     samplingSettings = Files.Json.Deserialize<Settings>(Files.Json.Serialize(settings));
                     samplingSettings.Glass = previewGlass;
                 }
+                long readAt = clock.ElapsedMilliseconds;
                 WindowSample sample = WindowSampler.Read(samplingSettings);
+                activity.ReconcileForeground(Native.GetForegroundWindow());
                 long now = clock.ElapsedMilliseconds;
                 Rectangle sampledFrame = Native.FrameOf(sample.Window);
                 if (sample.IsApplication && !String.IsNullOrEmpty(sample.ProcessName))
@@ -597,25 +650,54 @@ namespace LumaBar
                     visualReady = visualTransition.Observe(SceneFor(sample), sample.Window.ToInt64(), sampledFrame, now);
                 Tone? wanted = DesiredTone(sample, current);
                 Tone? commit = null;
+                bool hasScene = sample.Scene.HasValue || sample.Valid;
+                bool restored = false;
+                if (hasScene && materialScene == MaterialScene.Maximized && sample.Valid && sample.IsWallpaper &&
+                    sample.Scene == MaterialScene.Window && sample.Window == maximizedWindow &&
+                    (wanted == current || engine.CanRestoreKnownWallpaper(sample.DecisionContext, sample.DecisionBrightness, current, now)) &&
+                    Native.GetForegroundWindow() == sample.Window && !Native.IsIconic(sample.Window) && !sampledFrame.IsEmpty)
+                {
+                    Screen screen = Screen.FromHandle(sample.Window);
+                    restored = !WindowCoverage.Expanded(Native.IsZoomed(sample.Window), sampledFrame, screen.Bounds, screen.WorkingArea);
+                }
+                if (hasScene) sceneCoordinator.Observe(SceneFor(sample), sample.Window.ToInt64(), now, restored);
+                else sceneCoordinator.ResetPending();
+                if (hasScene && sceneCoordinator.FirstSeen == now)
+                { candidateReadGap = lastReadAt < 0 ? -1 : readAt - lastReadAt; candidateReadCost = now - readAt; candidateSavedWait = idleWaitSaved; }
+                lastReadAt = readAt;
+                bool sceneChanged = sceneCoordinator.Ready && materialScene != sceneCoordinator.Current;
                 bool fixedMode = mode == "固定浅色" || mode == "固定深色";
                 if (fixedMode)
                 {
                     wanted = mode == "固定浅色" ? Tone.Light : Tone.Dark;
-                    if (visualReady) commit = wanted;
+                    if (visualReady || sceneChanged) commit = wanted;
                 }
                 if (sample.Valid)
                 {
                     if (!fixedMode)
                     {
-                        Tone? decision = engine.Observe(sample.DecisionContext, sample.DecisionBrightness, current, now, sample.ExplicitRule || sample.IsWallpaper, sample.IsWallpaper, visualReady);
+                        Tone? decision = restored ? engine.RestoreKnownWallpaper(sample.DecisionContext, sample.DecisionBrightness, current, now) : null;
+                        if (!decision.HasValue) decision = engine.ObserveScene(sample.DecisionContext, sample.DecisionBrightness, current, now, sample.ExplicitRule || sample.IsWallpaper, sample.IsWallpaper, visualReady, sceneChanged);
                         if (decision.HasValue && mode != "仅检测（不修改）") commit = decision;
                     }
                 }
                 else { engine.Reset(); timer.Interval = settings.PollMilliseconds; }
-                if (sample.Scene.HasValue || sample.Valid)
+                if (hasScene)
                 {
-                    sceneCoordinator.Observe(SceneFor(sample), sample.DecisionContext, mode == "仅检测（不修改）" ? null : wanted, commit ?? current, now, settings.SourceStableMilliseconds);
-                    if (sceneCoordinator.Ready) materialScene = sceneCoordinator.Current;
+                    if (sceneCoordinator.Ready && sceneCoordinator.Current == MaterialScene.Maximized) maximizedWindow = sample.Window;
+                    if (sceneChanged)
+                    {
+                        materialScene = sceneCoordinator.Current;
+                        if (materials != null) materials.InvalidatePending();
+                        sceneSeenAt = sceneCoordinator.FirstSeen;
+                        sceneConfirmedAt = now;
+                    }
+                    if (recoveryGeometry.Active && sceneCoordinator.Ready && sceneCoordinator.Current == MaterialScene.Maximized)
+                    {
+                        recoveryGeometry.Finish();
+                        Files.Log(String.Format("First maximize after recovery: previous_read_gap_ms={0}, first_read_ms={1}, confirm_ms={2}, idle_wait_saved_ms={3}",
+                            candidateReadGap, candidateReadCost, now - sceneCoordinator.FirstSeen, candidateSavedWait));
+                    }
                     string basis = sample.Valid && !sample.ExplicitRule
                         ? (sample.IsWallpaper ? "壁纸" : "窗口内容") + (sample.Brightness >= .5 ? "偏亮 " : "偏暗 ") + sample.Brightness.ToString("P0")
                         : sample.Reason;
@@ -623,7 +705,13 @@ namespace LumaBar
                 }
                 timer.Interval = cadence.Observe(sample,sampledFrame,current,settings,now,
                     (sample.Valid || sample.Scene.HasValue) && (engine.HasPendingDecision || visualTransition.Waiting || !sceneCoordinator.Ready || (mode != "仅检测（不修改）" && wanted.HasValue && wanted.Value != current)), activity.Available);
-                if (visualTransition.Waiting) timer.Interval = Math.Min(40, settings.PollMilliseconds);
+                if (!sceneCoordinator.Ready && (sample.Scene.HasValue || sample.Valid)) timer.Interval = Math.Min(16, settings.PollMilliseconds);
+                else if (visualTransition.Waiting) timer.Interval = Math.Min(40, settings.PollMilliseconds);
+                if (recoveryGeometry.Active)
+                {
+                    recoveryGeometry.Schedule(sample.Window, sampledFrame, Native.IsZoomed(sample.Window), now, timer.Interval);
+                    timer.Interval = Math.Min(80, timer.Interval);
+                }
                 // Confirm the target scene before the taskbar notification callback uses it.
                 if (commit.HasValue) CommitTheme(commit.Value);
                 window.UpdateStatus(sample.Reason, sample.Valid && !sample.ExplicitRule ? (double?)sample.Brightness : null, controller.Current.Tone, sample.IsWallpaper ? "壁纸" : "窗口");

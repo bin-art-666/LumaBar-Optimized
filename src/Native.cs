@@ -31,7 +31,19 @@ namespace LumaBar
         [DllImport("user32.dll")] internal static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
         [DllImport("gdi32.dll")] internal static extern uint GetPixel(IntPtr dc, int x, int y);
         [DllImport("gdi32.dll")] internal static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] internal static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct BitmapInfoHeader
+        {
+            public uint Size;
+            public int Width, Height;
+            public ushort Planes, BitCount;
+            public uint Compression, SizeImage;
+            public int XPelsPerMeter, YPelsPerMeter;
+            public uint ColorsUsed, ColorsImportant;
+        }
+        [DllImport("gdi32.dll")] internal static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfoHeader info,
+            uint usage, out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")] internal static extern bool GdiFlush();
         [DllImport("gdi32.dll")] internal static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
         [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr item);
         [DllImport("gdi32.dll")] internal static extern bool DeleteDC(IntPtr dc);
@@ -85,36 +97,82 @@ namespace LumaBar
         private static ThemeBatch pendingRefresh;
         private static bool refreshRunning;
         private static int refreshGeneration;
+        private static volatile bool notifyingTaskbars;
+        internal static bool NotifyingTaskbars { get { return notifyingTaskbars; } }
 
         // Refresh actual taskbars first. Other windows receive the same bounded,
         // synchronous messages on one coalescing worker, not on the detection UI thread.
         internal static void RefreshTaskbars() { RefreshTaskbars(null); }
-        internal static void RefreshTaskbars(Action afterTaskbars)
+        internal static async void RefreshTaskbars(Action afterTaskbars)
         {
-            Stopwatch foreground = Stopwatch.StartNew();
-            List<IntPtr> taskbars = TaskbarGeometry.Windows();
-            long discoveryMilliseconds = foreground.ElapsedMilliseconds;
-            ThemeBatch batch = new ThemeBatch { Taskbars = taskbars.Count };
-            foreach (IntPtr hwnd in taskbars)
-            {
-                if (foreground.ElapsedMilliseconds >= 120) { batch.Targets.Add(new ThemeTarget(hwnd, true)); continue; }
-                if (NotifyThemeWindow(hwnd, true, (uint)Math.Max(1, Math.Min(60, (120 - foreground.ElapsedMilliseconds) / 2)))) batch.Delivered++; else batch.Failed++;
-            }
-            // Submit the matching material before notifying unrelated top-level windows.
-            long notifyMilliseconds = foreground.ElapsedMilliseconds - discoveryMilliseconds;
-            if (afterTaskbars != null) afterTaskbars();
-            batch.DiscoveryMilliseconds = discoveryMilliseconds;
-            batch.NotifyMilliseconds = notifyMilliseconds;
-            batch.MaterialMilliseconds = foreground.ElapsedMilliseconds - discoveryMilliseconds - notifyMilliseconds;
-            batch.SynchronousMilliseconds = foreground.ElapsedMilliseconds;
+            Stopwatch caller = Stopwatch.StartNew();
+            bool asyncNotification = afterTaskbars != null &&
+                System.Threading.SynchronizationContext.Current is WindowsFormsSynchronizationContext;
+            ThemeBatch batch = new ThemeBatch();
             lock (refreshGate)
             {
                 batch.Generation = ++refreshGeneration;
-                pendingRefresh = batch;
-                if (refreshRunning) return;
-                refreshRunning = true; refreshIdle.Reset();
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate { DrainRefreshes(); });
+                pendingRefresh = null;
+                notifyingTaskbars = true;
+                refreshIdle.Reset();
             }
+            try
+            {
+                if (asyncNotification)
+                {
+                    var delivery = System.Threading.Tasks.Task.Run(delegate { NotifyTaskbars(batch); });
+                    batch.SynchronousMilliseconds = caller.ElapsedMilliseconds;
+                    await delivery;
+                }
+                else
+                {
+                    NotifyTaskbars(batch);
+                    batch.SynchronousMilliseconds = caller.ElapsedMilliseconds;
+                }
+                lock (refreshGate)
+                {
+                    if (batch.Generation != refreshGeneration) return;
+                }
+                Stopwatch submit = Stopwatch.StartNew();
+                if (afterTaskbars != null) afterTaskbars();
+                batch.MaterialMilliseconds = submit.ElapsedMilliseconds;
+                batch.SynchronousMilliseconds += batch.MaterialMilliseconds;
+                lock (refreshGate)
+                {
+                    if (batch.Generation != refreshGeneration) return;
+                    notifyingTaskbars = false;
+                    pendingRefresh = batch;
+                    if (refreshRunning) return;
+                    refreshRunning = true;
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate { DrainRefreshes(); });
+                }
+            }
+            catch (Exception error)
+            {
+                lock (refreshGate)
+                {
+                    if (batch.Generation == refreshGeneration)
+                    {
+                        notifyingTaskbars = false;
+                        if (!refreshRunning) refreshIdle.Set();
+                    }
+                }
+                Files.Log("Taskbar notification: " + error);
+            }
+        }
+        private static void NotifyTaskbars(ThemeBatch batch)
+        {
+            Stopwatch elapsed = Stopwatch.StartNew();
+            List<IntPtr> taskbars = TaskbarGeometry.Windows();
+            batch.Taskbars = taskbars.Count;
+            batch.DiscoveryMilliseconds = elapsed.ElapsedMilliseconds;
+            foreach (IntPtr hwnd in taskbars)
+            {
+                lock (refreshGate) { if (batch.Generation != refreshGeneration) break; }
+                if (elapsed.ElapsedMilliseconds >= 120) { batch.Targets.Add(new ThemeTarget(hwnd, true)); continue; }
+                if (NotifyThemeWindow(hwnd, true, (uint)Math.Max(1, Math.Min(60, (120 - elapsed.ElapsedMilliseconds) / 2)))) batch.Delivered++; else batch.Failed++;
+            }
+            batch.NotifyMilliseconds = elapsed.ElapsedMilliseconds - batch.DiscoveryMilliseconds;
         }
         private static List<ThemeTarget> BackgroundThemeTargets()
         {
@@ -149,7 +207,7 @@ namespace LumaBar
                 ThemeBatch batch;
                 lock (refreshGate)
                 {
-                    if (pendingRefresh == null) { refreshRunning = false; refreshIdle.Set(); return; }
+                    if (pendingRefresh == null) { refreshRunning = false; if (!notifyingTaskbars) refreshIdle.Set(); return; }
                     batch = pendingRefresh; pendingRefresh = null;
                 }
                 Stopwatch budget = Stopwatch.StartNew();
@@ -217,6 +275,7 @@ namespace LumaBar
     internal sealed class WindowPixels : IDisposable
     {
         private IntPtr dc, bitmap, previous;
+        private readonly int[] pixels = new int[96 * 64];
         private readonly Native.Point origin;
         private readonly int width, height;
         private WindowPixels(Native.Point origin, int width, int height) { this.origin = origin; this.width = width; this.height = height; }
@@ -229,12 +288,18 @@ namespace LumaBar
             try
             {
                 pixels.dc = Native.CreateCompatibleDC(screen);
-                pixels.bitmap = Native.CreateCompatibleBitmap(screen, 96, 64);
+                Native.BitmapInfoHeader header = new Native.BitmapInfoHeader {
+                    Size = (uint)Marshal.SizeOf(typeof(Native.BitmapInfoHeader)), Width = 96, Height = -64, Planes = 1, BitCount = 32
+                };
+                IntPtr bits;
+                pixels.bitmap = Native.CreateDIBSection(screen, ref header, 0, out bits, IntPtr.Zero, 0);
                 if (pixels.dc == IntPtr.Zero || pixels.bitmap == IntPtr.Zero) return null;
                 pixels.previous = Native.SelectObject(pixels.dc, pixels.bitmap);
                 if (pixels.previous == IntPtr.Zero || pixels.previous == new IntPtr(-1)) { pixels.previous = IntPtr.Zero; return null; }
                 Native.SetStretchBltMode(pixels.dc, 3);
-                success = Native.StretchBlt(pixels.dc, 0, 0, 96, 64, screen, origin.X, origin.Y, width, height, 0x40CC0020);
+                if (!Native.StretchBlt(pixels.dc, 0, 0, 96, 64, screen, origin.X, origin.Y, width, height, 0x40CC0020) || !Native.GdiFlush()) return null;
+                Marshal.Copy(bits, pixels.pixels, 0, pixels.pixels.Length);
+                success = true;
                 return success ? pixels : null;
             }
             finally
@@ -247,7 +312,8 @@ namespace LumaBar
         {
             int x = (point.X - origin.X) * 96 / width, y = (point.Y - origin.Y) * 64 / height;
             if (x < 0 || x >= 96 || y < 0 || y >= 64) return 0xFFFFFFFF;
-            return Native.GetPixel(dc, x, y);
+            uint rgb = (uint)pixels[y * 96 + x];
+            return ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
         }
         public void Dispose()
         {

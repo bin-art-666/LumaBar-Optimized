@@ -248,30 +248,53 @@ namespace LumaBar
         }
         private static void SceneCoordinationTests()
         {
+            var restoreEngine = new DecisionEngine(new Settings());
+            restoreEngine.ObserveScene(8, 0, Tone.Dark, 0, true, true, true, false);
+            restoreEngine.ObserveScene(9, 1, Tone.Dark, 100, false, false, false, false);
+            restoreEngine.ObserveScene(9, 1, Tone.Dark, 200, false, false, true, true);
+            Check(!restoreEngine.RestoreKnownWallpaper(8, 0, Tone.Light, 210).HasValue &&
+                !restoreEngine.RestoreKnownWallpaper(7, 0, Tone.Light, 1000).HasValue &&
+                !restoreEngine.RestoreKnownWallpaper(8, 1, Tone.Light, 1000).HasValue,
+                "verified restore honors cooldown, wallpaper identity and fresh brightness");
+            Check(restoreEngine.RestoreKnownWallpaper(8, 0, Tone.Light, 1000) == Tone.Dark,
+                "verified restore uses the previously confirmed wallpaper without waiting for another poll");
+            var watch = new RecoveryGeometryWatch();
+            var hwnd = new IntPtr(1); var frame = new Rectangle(0,0,800,600);
+            watch.Start(); watch.Schedule(hwnd, frame, false, 100, 1000);
+            Check(!watch.NeedsSample(hwnd, frame, false, 180), "recovery guard skips expensive reads on unchanged desktop");
+            Check(watch.NeedsSample(hwnd, frame, true, 180), "missed maximize event wakes recovery on zoom flag alone");
+            Check(watch.NeedsSample(hwnd, new Rectangle(0,0,1920,1080), false, 180), "borderless fullscreen geometry wakes recovery");
+            Check(watch.NeedsSample(new IntPtr(2), frame, false, 180), "new foreground wakes recovery even with identical bounds");
+            Check(watch.NeedsSample(hwnd, frame, false, 1100), "unchanged geometry still samples content at its normal deadline");
+            watch.Wake(); Check(watch.NeedsSample(hwnd, frame, false, 180), "explicit activity bypasses the idle deadline");
+            watch.Finish(); Check(!watch.Active, "first confirmed maximization disarms recovery probes");
             SceneCoordinator scene = new SceneCoordinator();
-            scene.Observe(MaterialScene.Desktop, 1, Tone.Light, Tone.Dark, 0, 100);
-            scene.Observe(MaterialScene.Desktop, 1, Tone.Light, Tone.Dark, 100, 100);
-            Check(!scene.Ready, "glass scene waits while the requested system tone is unconfirmed");
-            scene.Observe(MaterialScene.Desktop, 1, Tone.Light, Tone.Light, 150, 100);
-            Check(scene.Ready && scene.Current == MaterialScene.Desktop, "glass scene commits once valid samples and matching tone are confirmed");
-            scene.Observe(MaterialScene.Maximized, 2, Tone.Dark, Tone.Light, 200, 100);
-            scene.Observe(MaterialScene.Maximized, 2, Tone.Dark, Tone.Light, 300, 100);
-            Check(!scene.Ready, "pending scene cannot replay old native material while waiting for tone");
-            Check(scene.Current == MaterialScene.Desktop, "maximize does not apply a new material with the old glyph mode");
-            scene.Observe(MaterialScene.Maximized, 2, Tone.Dark, Tone.Dark, 350, 100);
-            Check(scene.Current == MaterialScene.Maximized, "confirmed maximize switches material with the new glyph mode");
-            scene.Observe(MaterialScene.Desktop, 3, Tone.Dark, Tone.Dark, 400, 100);
-            scene.Observe(MaterialScene.Maximized, 2, Tone.Dark, Tone.Dark, 450, 100);
-            Check(scene.Current == MaterialScene.Maximized, "brief restore-and-maximize does not flash the desktop material");
+            scene.Observe(MaterialScene.Window, 1, 0);
+            Check(!scene.Ready, "one observation cannot commit a new brush");
+            scene.Observe(MaterialScene.Window, 1, 25);
+            Check(scene.Ready && scene.Current == MaterialScene.Window, "second consistent sample confirms glass independently of theme");
+            scene.Observe(MaterialScene.Maximized, 1, 45);
+            scene.Observe(MaterialScene.Window, 1, 65);
+            Check(!scene.Ready && scene.Current == MaterialScene.Window, "rapid reversal discards the intermediate maximize");
+            scene.Observe(MaterialScene.Maximized, 1, 85);
+            scene.Observe(MaterialScene.Maximized, 2, 105);
+            Check(!scene.Ready, "different foreground windows cannot confirm one another");
+            scene.Observe(MaterialScene.Maximized, 2, 125);
+            Check(scene.Ready && scene.Current == MaterialScene.Maximized && scene.FirstSeen == 105, "maximize confirms on the second matching window sample");
             scene.ResetPending();
-            Check(!scene.Ready, "resume must reconfirm scene after pause or session suspension");
-            scene.Observe(MaterialScene.Maximized, 4, null, Tone.Dark, 600, 100);
-            scene.Observe(MaterialScene.Maximized, 4, null, Tone.Dark, 700, 100);
-            scene.Observe(MaterialScene.Window, 5, Tone.Dark, Tone.Light, 800, 100);
-            Check(!scene.Ready, "restoring a light fullscreen app does not submit the previous fullscreen brush");
-            scene.Observe(MaterialScene.Window, 5, Tone.Dark, Tone.Dark, 950, 100);
-            Check(scene.Ready && scene.Current == MaterialScene.Window, "confirmed restore selects glass in the same observation as the dark tone");
-            Check(scene.Ready, "held applications can confirm material without forcing a theme change");
+            scene.Observe(MaterialScene.Desktop, 3, 200);
+            Check(!scene.Ready, "first sample after resume cannot restore stale glass");
+            scene.Observe(MaterialScene.Desktop, 3, 1600);
+            Check(!scene.Ready, "stale samples cannot confirm the latest destination");
+            scene.Observe(MaterialScene.Desktop, 3, 1620);
+            Check(scene.Ready && scene.Current == MaterialScene.Desktop, "minimize to desktop promptly confirms desktop material");
+            var decision = new DecisionEngine(new Settings());
+            Check(!decision.ObserveScene(1, .94, Tone.Dark, 0, false, false, false, false).HasValue &&
+                decision.ObserveScene(1, .92, Tone.Dark, 45, false, false, false, true) == Tone.Light,
+                "two decisive samples commit tone and confirmed material in one transition");
+            decision.ObserveScene(2, 0, Tone.Light, 60, true, true, false, false);
+            Check(!decision.ObserveScene(2, 0, Tone.Light, 85, true, true, false, true).HasValue,
+                "a rapid reverse cannot bypass the source switch cooldown");
         }
         private static void VisualTransitionTests()
         {
@@ -310,6 +333,9 @@ namespace LumaBar
         }
         private static void BlendSafetyTests()
         {
+            Check(TaskbarBlend.OpacityAt(-1) == 1 && TaskbarBlend.OpacityAt(2) == 0, "standard blend clamps endpoints");
+            Check(TaskbarBlend.OpacityAt(.5) == .125 && TaskbarBlend.OpacityAt(.5, true) == .5,
+                "standard blend reveals the new scene early while soft retains its gradual midpoint");
             using (TaskbarBlend blend = new TaskbarBlend())
             {
                 Check(!blend.Active, "blend starts without a window or captured taskbar");
