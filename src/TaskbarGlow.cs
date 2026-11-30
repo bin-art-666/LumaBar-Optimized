@@ -235,7 +235,15 @@ namespace LumaBar
         }
         protected override void OnPaint(PaintEventArgs args)
         {
-            args.Graphics.Clear(Ui.Surface);
+            args.Graphics.Clear(Ui.Canvas);
+            float scale = Height / 58f;
+            var sample = new RectangleF(Width / 2f - 91 * scale, 7 * scale, 182 * scale, 44 * scale);
+            args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var path = Ui.Round(sample, 12 * scale))
+            {
+                args.Graphics.SetClip(path);
+                using (var brush = new SolidBrush(Ui.AccentSoft)) args.Graphics.FillPath(brush, path);
+            }
             if (Enabled && diameter > 0)
             {
                 // Paint the latest slider values once per redraw.
@@ -243,12 +251,12 @@ namespace LumaBar
                 int size = sprite.Width * DeviceDpi / 96;
                 args.Graphics.DrawImage(sprite, new Rectangle((Width - size) / 2, (Height - size) / 2, size, size));
             }
-            using (Pen outline = new Pen(Ui.Border)) args.Graphics.DrawRectangle(outline, 0, 0, Width - 1, Height - 1);
+            args.Graphics.ResetClip();
             int dot = Math.Max(6, 6 * DeviceDpi / 96);
             using (Brush marker = new SolidBrush(Ui.Text)) args.Graphics.FillEllipse(marker, (Width - dot) / 2, (Height - dot) / 2, dot, dot);
             int inset = Math.Max(10, Font.Height / 2);
             TextRenderer.DrawText(args.Graphics, Enabled ? "光效预览" : "光效已关闭", Font,
-                new Rectangle(inset, inset / 2, Width - 2 * inset, Font.Height + 4), Ui.Muted,
+                new Rectangle(0, (Height - Font.Height) / 2, Math.Max(1,(int)sample.Left - inset), Font.Height + 4), Ui.Muted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
         protected override void Dispose(bool disposing)

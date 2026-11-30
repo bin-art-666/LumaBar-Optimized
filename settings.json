@@ -1,23 +1,10 @@
 {
-  "Transition": "soft",
-  "MouseGlow": true,
-  "MouseGlowRadius": 100,
-  "MouseGlowStrength": 25,
-  "PollMilliseconds": 350,
-  "StableMilliseconds": 700,
-  "ContentStableMilliseconds": 1400,
-  "MinimumSwitchMilliseconds": 1800,
-  "SourceStableMilliseconds": 180,
-  "SourceMinimumSwitchMilliseconds": 400,
-  "DarkThreshold": 0.44,
-  "LightThreshold": 0.6,
-  "HoldOwnedDialogs": true,
-  "HoldMediaPlayers": true,
-  "ApplicationRules": {},
-  "IgnoredProcesses": [],
   "Glass": {
     "Enabled": true,
     "TaskbarRegion": true,
+    "AutoContrast": true,
+    "PerMonitor": true,
+    "MonitorOverrides": {},
     "Desktop": {
       "Material": "blur",
       "AutomaticColor": true,
@@ -41,10 +28,23 @@
       "TintOpacity": 22,
       "BlurRadius": 24,
       "ShowLine": true
-    },
-    "AutoContrast": true,
-    "PerMonitor": true,
-    "MonitorOverrides": {}
+    }
   },
-  "TimingVersion": 3
+  "Transition": "soft",
+  "MouseGlow": true,
+  "MouseGlowRadius": 40,
+  "MouseGlowStrength": 25,
+  "TimingVersion": 3,
+  "PollMilliseconds": 350,
+  "StableMilliseconds": 700,
+  "ContentStableMilliseconds": 1400,
+  "MinimumSwitchMilliseconds": 1800,
+  "SourceStableMilliseconds": 180,
+  "SourceMinimumSwitchMilliseconds": 400,
+  "DarkThreshold": 0.44,
+  "LightThreshold": 0.6,
+  "HoldOwnedDialogs": true,
+  "HoldMediaPlayers": true,
+  "ApplicationRules": {},
+  "IgnoredProcesses": []
 }

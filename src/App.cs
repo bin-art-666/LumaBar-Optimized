@@ -15,7 +15,7 @@ namespace LumaBar
 {
     internal static class Program
     {
-        internal const string BuildVersion = "0.6.15.10";
+        internal const string BuildVersion = "0.6.15.11";
         internal static string ActivationName { get { return @"Local\LumaBar-Activate-" + WindowsIdentity.GetCurrent().User.Value; } }
         internal static bool RequestActivation(string eventName = null)
         {
@@ -163,17 +163,17 @@ namespace LumaBar
             window.SettingsRequested += ShowSettings;
             window.RetryRequested += RetryMaterials;
             ContextMenuStrip menu = Ui.Menu();
-            menu.Items.Add("打开 LumaBar", null, delegate { ShowWindow(); });
-            menu.Items.Add("设置…", null, delegate { ShowSettings(); });
+            menu.Items.Add("打开 LumaBar", null, delegate { ShowWindow(); }).Name = "TrayOpen";
+            menu.Items.Add("设置…", null, delegate { ShowSettings(); }).Name = "TraySettings";
             pauseItem = new ToolStripMenuItem("暂停并恢复原主题", null, delegate { TogglePause(); });
             menu.Items.Add(new ToolStripSeparator());
+            pauseItem.Name = "TrayPause";
             menu.Items.Add(pauseItem);
-            menu.Items.Add("重新同步任务栏", null, delegate { Resync(); });
-            menu.Items.Add("重试玻璃效果", null, delegate { RetryMaterials(); });
-            ToolStripMenuItem rules = new ToolStripMenuItem("应用纠正");
+            menu.Items.Add("重新同步任务栏", null, delegate { Resync(); }).Name = "TraySync";
+            menu.Items.Add("重试玻璃效果", null, delegate { RetryMaterials(); }).Name = "TrayRetry";
+            ToolStripMenuItem rules = new ToolStripMenuItem("应用纠正") { Name = "TrayRules" };
             rules.DropDownItems.Add("读取目标应用…");
             rules.DropDownOpening += delegate { PopulateRules(rules.DropDownItems); };
-            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(rules);
             ToolStripMenuItem pace = new ToolStripMenuItem("切换节奏") { Name = "TrayPace" };
             pace.DropDownItems.Add("读取切换节奏…");
@@ -184,16 +184,16 @@ namespace LumaBar
             {
                 try { Process.Start("notepad.exe", "\"" + Path.Combine(Files.Root, "settings.json") + "\""); }
                 catch (Exception error) { Report(error); }
-            });
+            }).Name = "TrayFile";
             menu.Items.Add("从更新包更新…", null, delegate {
                 ShowWindow();
                 using (OpenFileDialog picker = new OpenFileDialog { Filter = "LumaBar 更新包 (*.zip)|*.zip", Title = "选择 LumaBar 更新包" })
                     if (picker.ShowDialog(window) == DialogResult.OK)
                         try { UpdateLauncher.Start(Files.Root,picker.FileName); window.UpdateStatus("更新包已验证，正在准备更新…",null,controller.Current.Tone); }
                         catch (Exception error) { Report(error); }
-            });
+            }).Name = "TrayUpdate";
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出并恢复", null, delegate { ExitThread(); });
+            menu.Items.Add("退出并恢复", null, delegate { ExitThread(); }).Name = "TrayExit";
             tray = new NotifyIcon { Icon = Ui.AppIcon, Text = "LumaBar · 自动适应", Visible = true, ContextMenuStrip = menu };
             tray.DoubleClick += delegate { ShowWindow(); };
             timer = new System.Windows.Forms.Timer { Interval = settings.PollMilliseconds };
@@ -801,29 +801,29 @@ namespace LumaBar
             SuspendLayout();
             Text = "LumaBar · 设置";
             Ui.Window(this);
-            ClientSize = new Size(806, 654);
+            ClientSize = new Size(900, 650);
             FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            TabControl tabs = new SettingsPages { Name = "SettingsPages", Location = new Point(153, 14), Size = new Size(637, 576),
+            TabControl tabs = new SettingsPages { Name = "SettingsPages", Location = new Point(130, 38), Size = new Size(766, 565),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, TabStop = false };
             string[] pageNames = { "常规", "应用规则", "任务栏外观" };
             foreach (string name in pageNames)
             {
                 TabPage page = new TabPage(name) { AutoScroll = true };
                 tabs.TabPages.Add(page);
-                if (tabs.TabPages.Count > 1) AddLabel(page, name, 10, 8, 350, 32, heading: true);
+
             }
             Controls.Add(tabs);
             TabPage general = tabs.TabPages[0], applications = tabs.TabPages[1], visuals = tabs.TabPages[2];
 
             var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(16, 10, 16, 12), ColumnCount = 2, BackColor = Ui.Canvas };
+                Padding = new Padding(16, 8, 16, 8), ColumnCount = 2, BackColor = Ui.Canvas };
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
             general.Controls.Add(rows);
-            var title = new Label { Text = "常规", Font = new Font(Ui.BodyFont.FontFamily, 15, FontStyle.Bold),
+            var title = new Label { Text = "常规", Font = new Font(Ui.BodyFont.FontFamily, 12, FontStyle.Regular),
                 AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
             rows.Controls.Add(title, 0, 0);
             rows.SetColumnSpan(title, 2);
@@ -851,7 +851,8 @@ namespace LumaBar
             AddGeneralRow(rows, "过渡动画", "选择明暗切换时的动画效果。", transition);
 
             var divider = new Panel { BackColor = Ui.Border, Height = 1, Dock = DockStyle.Top, Margin = new Padding(0, 9, 0, 12) };
-            rows.Controls.Add(divider, 0, 4);
+            int separatorRow = rows.GetRow(transition) + 1;
+            rows.Controls.Add(divider, 0, separatorRow);
             rows.SetColumnSpan(divider, 2);
             mouseGlow = new SettingsSwitch { Name = "MouseGlow", AccessibleName = "任务栏鼠标光效", Checked = settings.MouseGlow };
             AddGeneralRow(rows, "任务栏鼠标光效", "光晕跟随任务栏上的指针，移开后淡出。", mouseGlow);
@@ -859,18 +860,20 @@ namespace LumaBar
                 Minimum = 5, Maximum = 200, SmallChange = 1, LargeChange = 10, Value = settings.MouseGlowRadius };
             glowStrength = new ModernSlider { Name = "MouseGlowStrength", AccessibleName = "光效强度（百分比）",
                 Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 10, Value = settings.MouseGlowStrength };
+
+            GlowPreview glowPreview = new GlowPreview { Name = "MouseGlowPreview", Height = 58, Dock = DockStyle.Top,
+                Margin = new Padding(0, 10, 0, 4) };
+            rows.Controls.Add(glowPreview, 0, rows.GetRow(mouseGlow) + 1);
+            rows.SetColumnSpan(glowPreview, 2);
             Label radiusValue = AddGlowSlider(rows, "光晕半径", glowRadius);
             Label strengthValue = AddGlowSlider(rows, "光效强度", glowStrength);
-            GlowPreview glowPreview = new GlowPreview { Name = "MouseGlowPreview", Height = 54, Dock = DockStyle.Top,
-                Margin = new Padding(0, 10, 0, 4) };
-            rows.Controls.Add(glowPreview, 0, 8);
-            rows.SetColumnSpan(glowPreview, 2);
             ModernButton resetGlow = new ModernButton { Shape = SettingsButtonShape.Capsule, Name = "ResetMouseGlow", Text = "恢复光效默认值",
                 MinimumSize = new Size(132, 32), Size = new Size(132, 32), Anchor = AnchorStyles.Right, Margin = new Padding(0, 6, 0, 0) };
-            resetGlow.Click += delegate { glowRadius.Value = 100; glowStrength.Value = 25; };
+            resetGlow.Click += delegate { glowRadius.Value = Settings.DefaultGlowRadius; glowStrength.Value = Settings.DefaultGlowStrength; };
+            int noteRow = rows.GetRow(glowStrength) + 1;
             rows.Controls.Add(new Label { Text = "拖动可实时预览，强度为 0% 时关闭光效。", AutoSize = true,
-                ForeColor = Color.DimGray, Font = new Font(Ui.BodyFont.FontFamily, 9), Anchor = AnchorStyles.Left }, 0, 9);
-            rows.Controls.Add(resetGlow, 1, 9);
+                ForeColor = Color.DimGray, Font = new Font(Ui.BodyFont.FontFamily, 9), Anchor = AnchorStyles.Left }, 0, noteRow);
+            rows.Controls.Add(resetGlow, 1, noteRow);
 
             Action updateGlow = delegate {
                 glowRadius.Enabled = glowStrength.Enabled = mouseGlow.Checked;
@@ -884,14 +887,14 @@ namespace LumaBar
             glowStrength.ValueChanged += delegate { updateGlow(); };
             mouseGlow.CheckedChanged += delegate { updateGlow(); };
             updateGlow();
-            LinkLabel license = new LinkLabel { Text = "关于与开源许可", AccessibleDescription = "含 TranslucentTB", Location = new Point(19, 554), Size = new Size(120, 26), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-            license.LinkClicked += delegate { try { Process.Start("notepad.exe", "\"" + Path.Combine(Files.Root, "THIRD_PARTY_NOTICES.md") + "\""); } catch (Exception error) { Ui.Message(this, error.Message, "LumaBar"); } };
+            LinkLabel license = new LinkLabel { Text = "关于与开源许可", AccessibleDescription = "含 TranslucentTB", Location = new Point(12, 609), Size = new Size(120, 26), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+            license.LinkClicked += delegate { try { Ui.Message(this, File.ReadAllText(Path.Combine(Files.Root, "THIRD_PARTY_NOTICES.md")), "关于与开源许可"); } catch (Exception error) { Ui.Message(this, error.Message, "LumaBar"); } };
             Controls.Add(license);
 
-            AddLabel(applications, "在空白行填写进程名（如 Code.exe、WeChat.exe）。规则仅在最大化或全屏时生效。\n删除该规则后，应用恢复自动识别。",
-                10, 43, 607, 52, muted: true);
-            UiCard ruleCard = AddCard(applications, 102, 394);
-            rules = new DataGridView { Name = "ApplicationRules", AccessibleName = "应用规则列表", Location = new Point(12, 12), Size = new Size(588, 320),
+            var rulePage = SettingsBody(applications);
+            rulePage.Controls.Add(new Label { Text = "在空白行填写进程名，例如 Code.exe。规则在最大化或全屏时生效，删除后恢复自动识别。",
+                AutoSize = true, Dock = DockStyle.Top, ForeColor = Color.DimGray, Margin = new Padding(0, 0, 0, 12) });
+            rules = new DataGridView { Name = "ApplicationRules", AccessibleName = "应用规则列表", Dock = DockStyle.Top, Margin = Padding.Empty,
                 AutoGenerateColumns = false, AllowUserToAddRows = true, AllowUserToDeleteRows = true,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false };
             rules.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
@@ -905,66 +908,65 @@ namespace LumaBar
             rules.CellPainting += Ui.PaintRuleChoice;
             rules.DefaultValuesNeeded += delegate(object sender, DataGridViewRowEventArgs args) { args.Row.Cells[1].Value = "auto"; };
             foreach (System.Collections.Generic.KeyValuePair<string, string> entry in settings.ApplicationRules) rules.Rows.Add(entry.Key, entry.Value);
-            ruleCard.Controls.Add(rules);
-            Button remove = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "删除选中规则", Location = new Point(12, 347), Size = new Size(155, 32) };
+            rulePage.Controls.Add(rules);
+            var remove = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "删除选中规则",
+                Size = new Size(122, 32), Margin = new Padding(0, 12, 0, 0), Anchor = AnchorStyles.Left };
             remove.Click += delegate { if (rules.CurrentRow != null && !rules.CurrentRow.IsNewRow) rules.Rows.Remove(rules.CurrentRow); };
-            ruleCard.Controls.Add(remove);
+            rulePage.Controls.Add(remove);
+            Action fitRules = delegate {
+                rules.Height = rules.ColumnHeadersHeight + Math.Min(rules.Rows.GetRowsHeight(DataGridViewElementStates.Visible),
+                    Math.Max(rules.RowTemplate.Height, applications.ClientSize.Height * 2 / 3)) + 2;
+                remove.Enabled = rules.CurrentRow != null && !rules.CurrentRow.IsNewRow;
+            };
+            rules.RowsAdded += delegate { fitRules(); };
+            rules.RowsRemoved += delegate { fitRules(); };
+            rules.SelectionChanged += delegate { remove.Enabled = rules.CurrentRow != null && !rules.CurrentRow.IsNewRow; };
+            rules.RowHeightChanged += delegate { fitRules(); };
+            applications.SizeChanged += delegate { fitRules(); };
+            applications.VisibleChanged += delegate { if (applications.Visible) fitRules(); };
 
-            UiCard appearanceCard = AddCard(visuals, 47, 520);
-            appearanceCard.Anchor |= AnchorStyles.Bottom;
-            appearanceCard.Padding = new Padding(6);
-            appearance = new AppearanceEditor(settings.Glass) { Dock = DockStyle.Fill };
+            var appearancePage = SettingsBody(visuals);
+            appearance = new AppearanceEditor(settings.Glass) { Dock = DockStyle.Top, Margin = Padding.Empty };
             appearance.PreviewRequested += delegate(GlassSettings glass) { if (AppearancePreview != null) AppearancePreview(glass); };
-            appearanceCard.Controls.Add(appearance);
+            appearancePage.Controls.Add(appearance);
 
-            Controls.Add(new PictureBox { Image = Ui.BrandImage, Location = new Point(19, 24), Size = new Size(24, 24), SizeMode = PictureBoxSizeMode.Zoom });
-            AddLabel(this, "设置", 50, 22, 75, 28, heading: true);
-            Controls.Add(new Panel { BackColor = Ui.Border, Location = new Point(141, 16), Size = new Size(1, 572),
+            Controls.Add(new Panel { BackColor = Ui.Border, Location = new Point(129, 38), Size = new Size(1, 605),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left });
             ModernButton[] navigation = new ModernButton[pageNames.Length];
             for (int index = 0; index < navigation.Length; index++)
             {
                 int target = index;
                 navigation[index] = new ModernButton { Name = "SettingsNavigation" + index, Navigation = true, Text = pageNames[index], AccessibleName = pageNames[index],
-                    Location = new Point(15, 68 + index*42), Size = new Size(112, 36), TabIndex = index };
+                    Location = new Point(4, 42 + index*40), Size = new Size(120, 36), TabIndex = index };
                 navigation[index].Click += delegate { tabs.SelectedIndex = target; };
                 Controls.Add(navigation[index]);
             }
 
-            Controls.Add(new Panel { BackColor = Ui.Border, Location = new Point(16, 598), Size = new Size(774, 1),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right });
-            Button cancel = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "取消", Location = new Point(528, 609), Size = new Size(112, 34),
+            Button cancel = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "取消", Location = new Point(754, 609), Size = new Size(52, 32),
                 DialogResult = DialogResult.Cancel, Anchor = AnchorStyles.Bottom | AnchorStyles.Right, TabIndex = 4 };
-            Button apply = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "保存并应用", Primary = true, Location = new Point(650, 609), Size = new Size(140, 34),
+            Button apply = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "保存并应用", Primary = true, Location = new Point(813, 609), Size = new Size(79, 32),
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Right, TabIndex = 5 };
             apply.Click += delegate { ApplySettings(startupCommand, expected); };
             Controls.Add(cancel); Controls.Add(apply); AcceptButton = apply; CancelButton = cancel;
-            var closeSettings = new ModernButton { Shape = SettingsButtonShape.Close, AccessibleName = "关闭设置",
-                Location = new Point(750, 12), Size = new Size(30, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                DialogResult = DialogResult.Cancel };
-            // Keep the button in the page header so it stays above the tab control.
-            Action placeClose = delegate {
-                TabPage page = tabs.SelectedTab;
-                if (page == null) return;
-                page.Controls.Add(closeSettings);
-                int side = (int)Math.Round(cancel.Height * 30.0 / 34);
-                closeSettings.Size = new Size(side, side);
-                closeSettings.Location = new Point(page.ClientSize.Width - closeSettings.Width - page.Padding.Right - 8 * DeviceDpi / 96,
-                    8 * DeviceDpi / 96);
-                closeSettings.BringToFront();
+            var back = CaptionAction(SettingsButtonShape.Back, "返回主窗口", 796);
+            SettingsGlass backdrop = null;
+            var pin = CaptionAction(SettingsButtonShape.Pin, "置顶", 830);
+            var close = CaptionAction(SettingsButtonShape.Close, "关闭设置", 864);
+            back.DialogResult = close.DialogResult = DialogResult.Cancel;
+            pin.Click += delegate {
+                TopMost = !TopMost;
+                if (backdrop != null) backdrop.MatchStack();
+                pin.Selected = TopMost;
+                pin.AccessibleName = TopMost ? "取消置顶" : "置顶";
+                pin.Invalidate();
             };
-            placeClose();
-            tabs.SelectedIndexChanged += delegate { placeClose(); };
-            MouseEventHandler dragCaption = delegate(object sender, MouseEventArgs e) {
-                if (e.Button == MouseButtons.Left) SettingsGlass.Drag(this);
+            MouseDown += delegate(object sender, MouseEventArgs e) {
+                if (e.Button == MouseButtons.Left && e.Y < tabs.Top) SettingsGlass.Drag(this);
             };
-            title.MouseDown += dragCaption;
-            foreach (Control child in Controls)
-                if (child is PictureBox || child is Label && !(child is LinkLabel)) child.MouseDown += dragCaption;
             tabs.TabIndex = 3;
             Ui.Apply(this);
             foreach (ModernButton item in navigation) item.BackColor = Ui.Canvas;
-            foreach (Control section in new Control[] { general, rows, applications, ruleCard }) Ui.OrderTabStops(section);
+            foreach (Control section in new Control[] { general, rows, applications, rulePage }) Ui.OrderTabStops(section);
             Action updateNavigation = delegate {
                 for (int index = 0; index < navigation.Length; index++)
                 {
@@ -980,8 +982,7 @@ namespace LumaBar
             AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi;
             ResumeLayout(true);
             Shown += delegate {
-                placeClose();
-                SettingsGlass.Attach(this);
+                backdrop = SettingsGlass.Attach(this);
                 updateNavigation();
                 Rectangle work = Screen.FromControl(this).WorkingArea;
                 if (Height > work.Height - 24) Height = Math.Max(300, work.Height - 24);
@@ -994,50 +995,61 @@ namespace LumaBar
         private static void AddGeneralRow(TableLayoutPanel rows, string title, string hint, Control editor)
         {
             var words = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoSize = true,
-                Margin = new Padding(0, 7, 12, 8) };
+                Margin = new Padding(0, 4, 12, 5) };
             words.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            words.Controls.Add(new Label { Text = title, Font = new Font(Ui.BodyFont, FontStyle.Bold),
+            words.Controls.Add(new Label { Text = title, Font = Ui.BodyFont,
                 AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty });
             words.Controls.Add(new Label { Text = hint, ForeColor = Color.DimGray, Font = new Font(Ui.BodyFont.FontFamily, 9),
                 AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 0, 0) });
             int row = rows.GetRow(rows.Controls[rows.Controls.Count - 1]) + 1;
             rows.Controls.Add(words, 0, row);
             editor.Margin = Padding.Empty;
-            rows.Controls.Add(editor, 1, row);
+            if (editor is ModernComboBox)
+            {
+                ((ModernComboBox)editor).Pill = true;
+                rows.SetColumnSpan(words, 2);
+                rows.Controls.Add(editor, 0, row + 1);
+                rows.SetColumnSpan(editor, 2);
+            }
+            else rows.Controls.Add(editor, 1, row);
         }
 
         private static Label AddGlowSlider(TableLayoutPanel rows, string title, ModernSlider slider)
         {
-            var line = new TableLayoutPanel { ColumnCount = 3, Height = 36, Dock = DockStyle.Top, Margin = Padding.Empty };
-            line.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            line.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
-            line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            line.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60));
-            line.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty }, 0, 0);
-            slider.Dock = DockStyle.Fill;
-            line.Controls.Add(slider, 1, 0);
-            var value = new Label { Name = slider.Name + "Value", AutoSize = true, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
-            line.Controls.Add(value, 2, 0);
             int row = rows.GetRow(rows.Controls[rows.Controls.Count - 1]) + 1;
-            rows.Controls.Add(line, 0, row);
-            rows.SetColumnSpan(line, 2);
+            rows.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 6, 0, 0) }, 0, row);
+            var value = new Label { Name = slider.Name + "Value", AutoSize = true, Anchor = AnchorStyles.Right,
+                ForeColor = Color.DimGray, Margin = new Padding(0, 6, 0, 0) };
+            rows.Controls.Add(value, 1, row);
+            slider.HaloStyle = true;
+            slider.Height = 30;
+            slider.Dock = DockStyle.Top;
+            slider.Margin = Padding.Empty;
+            rows.Controls.Add(slider, 0, row + 1);
+            rows.SetColumnSpan(slider, 2);
             return value;
         }
 
-        private static UiCard AddCard(TabPage page, int top, int height)
+                private ModernButton CaptionAction(SettingsButtonShape shape, string label, int x)
         {
-            UiCard card = new UiCard { Location = new Point(10, top), Size = new Size(606, height), MinimumSize = new Size(606, 0) };
-            page.Controls.Add(card);
-            return card;
+            var button = new ModernButton { Shape = shape, AccessibleName = label, Location = new Point(x, 5),
+                Size = new Size(30, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            Controls.Add(button);
+            return button;
         }
 
-        private static void AddLabel(Control parent, string text, int x, int y, int width, int height, bool muted = false, bool heading = false)
+        private static TableLayoutPanel SettingsBody(TabPage page)
         {
-            Label label = new Label { Text = text, Location = new Point(x, y), Size = new Size(width, height) };
-            if (muted) { label.ForeColor = Color.DimGray; label.Font = new Font(Ui.BodyFont.FontFamily, 9); }
-            if (heading) label.Font = new Font(Ui.BodyFont.FontFamily, 15, FontStyle.Bold);
-            parent.Controls.Add(label);
+            var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1, Padding = new Padding(16, 8, 16, 8), BackColor = Ui.Canvas };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            page.Controls.Add(body);
+            body.Controls.Add(new Label { Text = page.Text, AutoSize = true, Font = new Font(Ui.BodyFont.FontFamily, 12),
+                Margin = new Padding(0, 0, 0, 12) });
+            return body;
         }
+
         private void ApplySettings(string previousCommand, string expected)
         {
             try
@@ -1115,7 +1127,7 @@ namespace LumaBar
             SuspendLayout();
             Text = "LumaBar";
             Ui.Window(this);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(568, 588);
@@ -1124,9 +1136,24 @@ namespace LumaBar
             AddLabel(this, "LumaBar", 68, 12, 260, 34, 17, FontStyle.Bold);
             Version version = typeof(Program).Assembly.GetName().Version;
             AddLabel(this, version.ToString(version.Revision > 0 ? 4 : 3), 70, 47, 170, 20, 9, muted: true);
-            AddButton(this, "HomeSettings", "设置…", 448, 22, 100, delegate { if (SettingsRequested != null) SettingsRequested(); });
+            var minimize = new ModernButton { Shape = SettingsButtonShape.Minimize, AccessibleName = "最小化",
+                Location = new Point(494, 12), Size = new Size(30, 30) };
+            minimize.Click += delegate { WindowState = FormWindowState.Minimized; };
+            var close = new ModernButton { Shape = SettingsButtonShape.Close, AccessibleName = "关闭并收起到托盘",
+                Location = new Point(530, 12), Size = new Size(30, 30) };
+            close.Click += delegate { Close(); };
+            Controls.Add(minimize); Controls.Add(close);
+            MouseEventHandler dragHeader = delegate(object sender, MouseEventArgs e) {
+                if (e.Button == MouseButtons.Left) SettingsGlass.Drag(this);
+            };
+            foreach (Control item in Controls)
+                if (item is PictureBox || item is Label) item.MouseDown += dragHeader;
+            MouseDown += delegate(object sender, MouseEventArgs e) {
+                if (e.Y < minimize.Bottom) dragHeader(sender, e);
+            };
+            AddButton(this, "HomeSettings", "设置…", 396, 12, 84, delegate { if (SettingsRequested != null) SettingsRequested(); });
 
-            UiCard detection = AddCard(80, 139);
+            Panel detection = AddSection(80, 139);
             AddLabel(detection, "明暗检测", 16, 12, 180, 28, 12, FontStyle.Bold);
             UiCard badge = new UiCard { BackColor = Ui.AccentSoft, Location = new Point(355, 12), Size = new Size(157, 30) };
             detection.Controls.Add(badge);
@@ -1139,9 +1166,9 @@ namespace LumaBar
             meter = new ModernMeter { Name = "BrightnessMeter", AccessibleName = "当前取样亮度", Location = new Point(16, 121), Size = new Size(496, 5), Maximum = 100 };
             detection.Controls.Add(meter);
 
-            UiCard operation = AddCard(231, 126);
+            Panel operation = AddSection(231, 126);
             AddLabel(operation, "运行模式", 16, 9, 180, 25, 12, FontStyle.Bold);
-            modes = new ModernComboBox { Name = "HomeMode", AccessibleName = "运行模式", Location = new Point(16, 44), Size = new Size(248, 32), DropDownStyle = ComboBoxStyle.DropDownList };
+            modes = new ModernComboBox { Pill = true, Name = "HomeMode", AccessibleName = "运行模式", Location = new Point(16, 44), Size = new Size(248, 32), DropDownStyle = ComboBoxStyle.DropDownList };
             modes.Items.AddRange(new object[] { "自动适应", "固定浅色", "固定深色", "仅检测（不修改）" });
             modes.SelectedIndex = 0;
             modes.SelectedIndexChanged += delegate { if (ModeChanged != null && modes.SelectedItem != null) ModeChanged(modes.SelectedItem.ToString()); };
@@ -1150,7 +1177,7 @@ namespace LumaBar
             AddButton(operation, "HomeRules", "应用纠正…", 16, 79, 248, delegate { if (RulesRequested != null) RulesRequested(); });
             AddButton(operation, "HomePace", "切换节奏…", 276, 79, 236, delegate { if (PaceRequested != null) PaceRequested(); });
 
-            UiCard appearance = AddCard(369, 151);
+            Panel appearance = AddSection(369, 151);
             AddLabel(appearance, "任务栏外观", 16, 13, 180, 28, 12, FontStyle.Bold);
             retry = AddButton(appearance, "HomeRetry", "重新应用任务栏外观", 328, 10, 184, delegate { if (RetryRequested != null) RetryRequested(); });
             sceneValue = AddDetail(appearance, "场景", "等待场景", 50, 24);
@@ -1173,6 +1200,7 @@ namespace LumaBar
             AutoScaleMode = AutoScaleMode.Dpi;
             ResumeLayout(true);
             Shown += delegate {
+                SettingsGlass.Attach(this);
                 Rectangle work = Screen.FromControl(this).WorkingArea;
                 if (Height > work.Height - 24 || Width > work.Width - 24)
                 {
@@ -1184,9 +1212,9 @@ namespace LumaBar
                 }
             };
         }
-        private UiCard AddCard(int y, int height)
+        private Panel AddSection(int y, int height)
         {
-            UiCard card = new UiCard { Location = new Point(20, y), Size = new Size(528, height) };
+            Panel card = new Panel { Location = new Point(20, y), Size = new Size(528, height) };
             Controls.Add(card);
             return card;
         }
@@ -1208,7 +1236,7 @@ namespace LumaBar
         }
         private static Button AddButton(Control parent, string name, string text, int x, int y, int width, Action action)
         {
-            Button button = new ModernButton { Name = name, Text = text, Location = new Point(x, y), Size = new Size(width, 32) };
+            Button button = new ModernButton { Shape = SettingsButtonShape.Capsule, Name = name, Text = text, Location = new Point(x, y), Size = new Size(width, 32) };
             button.Click += delegate { action(); };
             parent.Controls.Add(button);
             return button;

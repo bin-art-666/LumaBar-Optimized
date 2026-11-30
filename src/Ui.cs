@@ -72,7 +72,7 @@ namespace LumaBar
                 TabPage page = child as TabPage;
                 if (page != null) { page.UseVisualStyleBackColor = false; page.BackColor = Canvas; page.ForeColor = Text; }
                 AppearanceEditor editor = child as AppearanceEditor;
-                if (editor != null) { editor.BackColor = Surface; editor.ForeColor = Text; }
+                if (editor != null) { editor.BackColor = Canvas; editor.ForeColor = Text; }
                 Label label = child as Label;
                 if (label != null)
                 {
@@ -105,7 +105,7 @@ namespace LumaBar
                 DataGridView grid = child as DataGridView;
                 if (grid != null)
                 {
-                    grid.EnableHeadersVisualStyles = false; grid.BackgroundColor = Surface; grid.BorderStyle = BorderStyle.None;
+                    grid.EnableHeadersVisualStyles = false; grid.BackgroundColor = Canvas; grid.BorderStyle = BorderStyle.None;
                     grid.GridColor = Border; grid.RowHeadersVisible = false; grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
                     grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
                     grid.ColumnHeadersDefaultCellStyle.BackColor = Canvas; grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
@@ -113,7 +113,7 @@ namespace LumaBar
                     grid.DefaultCellStyle.BackColor = Surface; grid.DefaultCellStyle.ForeColor = Text;
                     grid.DefaultCellStyle.SelectionBackColor = AccentSoft; grid.DefaultCellStyle.SelectionForeColor = SelectionText(true);
                     grid.DefaultCellStyle.Padding = new Padding(8,6,8,6); grid.RowTemplate.Height = 36;
-                    grid.AlternatingRowsDefaultCellStyle.BackColor = Canvas;
+                    grid.AlternatingRowsDefaultCellStyle.BackColor = Surface;
                     foreach (DataGridViewColumn column in grid.Columns) { DataGridViewComboBoxColumn choice = column as DataGridViewComboBoxColumn; if (choice != null) choice.FlatStyle = FlatStyle.Flat; }
                 }
                 Apply(child);
@@ -153,7 +153,7 @@ namespace LumaBar
         private static void ShapeMenu(ToolStrip menu)
         {
             if (menu.Width < 2 || menu.Height < 2) return;
-            using (GraphicsPath path = Round(new RectangleF(0, 0, menu.Width, menu.Height), 8 * menu.DeviceDpi / 96f))
+            using (GraphicsPath path = Round(new RectangleF(0, 0, menu.Width, menu.Height), 12 * UiMenuRenderer.Scale(menu)))
             {
                 Region previous = menu.Region;
                 menu.Region = new Region(path);
@@ -163,15 +163,23 @@ namespace LumaBar
         private static void StyleMenu(ToolStripDropDownMenu menu)
         {
             menu.SuspendLayout();
-            int pad = Math.Max(4, 5 * menu.DeviceDpi / 96);
+            float scale = UiMenuRenderer.Scale(menu);
+            int pad = (int)Math.Ceiling(6 * scale);
             menu.Padding = new Padding(pad);
+            int width = (int)Math.Ceiling(188 * scale);
+            foreach (ToolStripItem item in menu.Items)
+                width = Math.Max(width, TextRenderer.MeasureText(item.Text, menu.Font).Width + (int)Math.Ceiling(64 * scale));
+            menu.MinimumSize = new Size(width + pad * 2, 0);
             bool checks = false;
             foreach (ToolStripItem item in menu.Items)
             {
                 item.ForeColor = Text;
                 ToolStripMenuItem branch = item as ToolStripMenuItem;
+                item.AutoSize = false;
+                item.Size = new Size(width, (int)Math.Ceiling((branch == null ? 7 : 32) * scale));
+                item.Margin = Padding.Empty;
                 if (branch == null) continue;
-                branch.Padding = new Padding(pad * 2, pad, pad * 3, pad);
+                branch.Padding = Padding.Empty;
                 checks |= branch.Checked || branch.CheckOnClick;
                 ToolStripDropDownMenu submenu = branch.HasDropDownItems ? branch.DropDown as ToolStripDropDownMenu : null;
                 if (submenu != null && !Object.Equals(branch.Tag, "Styled"))
@@ -187,6 +195,20 @@ namespace LumaBar
             menu.ResumeLayout(true);
             ShapeMenu(menu);
         }
+        internal static void DialogChrome(Form window, Button dismiss)
+        {
+            var close = new ModernButton { Shape = SettingsButtonShape.Close, AccessibleName = "关闭窗口",
+                Anchor = AnchorStyles.Top | AnchorStyles.Right, Size = new Size(30, 30),
+                Location = new Point(window.ClientSize.Width - 42, 9) };
+            close.Click += delegate { dismiss.PerformClick(); };
+            window.Controls.Add(close);
+            close.BringToFront();
+            foreach (Control child in window.Controls)
+                if ((child is Label || child is PictureBox) && child.Top < 24)
+                    child.MouseDown += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) SettingsGlass.Drag(window); };
+            window.Shown += delegate { SettingsGlass.Attach(window); };
+        }
+
         internal static void Message(IWin32Window owner, string message, string title)
         {
             using (NoticeDialog dialog = new NoticeDialog(message, title, owner != null)) dialog.ShowDialog(owner);
@@ -198,40 +220,43 @@ namespace LumaBar
         {
             SuspendLayout();
             Text = title;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.None;
             StartPosition = owned ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
             MaximizeBox = MinimizeBox = false;
             Ui.Window(this);
-            ClientSize = new Size(472, 213);
+            bool longMessage = (message ?? "").Length > 650;
+            ClientSize = longMessage ? new Size(590, 396) : new Size(472, 213);
 
             Controls.Add(new PictureBox { Image = Ui.BrandImage, Location = new Point(20, 14), Size = new Size(32, 32), SizeMode = PictureBoxSizeMode.Zoom });
-            Controls.Add(new Label { Text = title, Location = new Point(64, 12), Size = new Size(388, 36), AutoEllipsis = true,
-                Font = new Font(Ui.BodyFont.FontFamily, 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft });
+            Controls.Add(new Label { Text = title, Location = new Point(64, 12), Size = new Size(338, 36), AutoEllipsis = true,
+                Font = new Font(Ui.BodyFont.FontFamily, 12, FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft });
 
-            UiCard content = new UiCard { Location = new Point(20, 59), Size = new Size(432, 91), Padding = new Padding(14) };
+            Panel content = new Panel { Location = new Point(20, 59), Size = new Size(ClientSize.Width - 40, ClientSize.Height - 122) };
             string paragraphs = (message ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", Environment.NewLine);
             TextBox body = new TextBox { Name = "NoticeBody", AccessibleName = "提示正文", Text = paragraphs, Multiline = true, ReadOnly = true,
                 Dock = DockStyle.Fill };
             content.Controls.Add(body);
             Controls.Add(content);
-            Controls.Add(new Panel { BackColor = Ui.Border, Location = new Point(20, 158), Size = new Size(432, 1) });
-            ModernButton ok = new ModernButton { Text = "确定", Primary = true, Location = new Point(336, 168), Size = new Size(116, 34), DialogResult = DialogResult.OK };
+
+            ModernButton ok = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "确定", Primary = true, Location = new Point(ClientSize.Width - 112, ClientSize.Height - 46), Size = new Size(92, 32), DialogResult = DialogResult.OK };
             Controls.Add(ok);
             AcceptButton = ok; CancelButton = ok;
             Ui.Apply(this);
             body.BorderStyle = BorderStyle.None;
+            body.BackColor = Ui.Canvas;
             Shown += delegate {
                 int lines = body.GetLineFromCharIndex(body.TextLength) + 1;
                 if (lines * body.Font.Height > body.ClientSize.Height - 2) body.ScrollBars = ScrollBars.Vertical;
             };
             Ui.OrderTabStops(this);
             ActiveControl = ok;
+            Ui.DialogChrome(this, ok);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             ResumeLayout(true);
         }
     }
-    internal enum SettingsButtonShape { Default, Capsule, Close }
+    internal enum SettingsButtonShape { Default, Capsule, Back, Pin, Minimize, Close }
 
     internal sealed class ModernButton : Button
     {
@@ -258,7 +283,7 @@ namespace LumaBar
             float scale = Math.Max(DeviceDpi / 96f, Height / (Navigation ? 36f : 34f));
             if (Shape != SettingsButtonShape.Default)
             {
-                PaintSettingsButton(e.Graphics, Math.Max(DeviceDpi / 96f, Height / (Shape == SettingsButtonShape.Close ? 30f : 34f)));
+                PaintSettingsButton(e.Graphics, Math.Max(DeviceDpi / 96f, Height / (Shape == SettingsButtonShape.Capsule ? 32f : 30f)));
                 return;
             }
             bool highlighted = Selected || hover || down;
@@ -284,8 +309,9 @@ namespace LumaBar
         private void PaintSettingsButton(Graphics g, float dpi)
         {
             bool close = Shape == SettingsButtonShape.Close;
+            bool icon = Shape != SettingsButtonShape.Capsule;
             bool pressed = spaceDown || (down && ClientRectangle.Contains(PointToClient(Cursor.Position)));
-            Color fill = Primary ? Ui.Accent : Ui.Surface;
+            Color fill = icon ? (Selected ? Ui.AccentSoft : Ui.Canvas) : Primary ? Ui.Accent : Ui.Surface;
             Color ink = Primary ? Ui.AccentText : Ui.Text;
             float radius = Math.Min(Height / 2f, (close ? 16 : 18) * dpi);
             if (!Enabled) { fill = Ui.Surface; ink = Ui.Muted; }
@@ -300,20 +326,35 @@ namespace LumaBar
             var bounds = new RectangleF(dpi / 2, dpi / 2, Width - dpi, Height - dpi);
             using (GraphicsPath path = Ui.Round(bounds, radius))
             using (Brush brush = new SolidBrush(fill))
-            using (Pen border = new Pen(Primary ? fill : Ui.Border, dpi))
+            using (Pen border = new Pen(icon ? (SystemInformation.HighContrast ? Ui.Text : Color.WhiteSmoke) : Primary ? fill : Ui.Border, dpi))
             {
                 g.FillPath(brush, path);
                 g.DrawPath(border, path);
             }
-            if (close)
+            if (icon)
             {
                 float centerX = Width / 2f, centerY = Height / 2f;
                 float half = 16.5f * 7f / 20f * dpi;
                 using (var stroke = new Pen(ink, 1.5f * dpi))
                 {
                     stroke.StartCap = stroke.EndCap = LineCap.Round;
-                    g.DrawLine(stroke, centerX-half, centerY-half, centerX+half, centerY+half);
-                    g.DrawLine(stroke, centerX+half, centerY-half, centerX-half, centerY+half);
+                    if (Shape == SettingsButtonShape.Minimize)
+                        g.DrawLine(stroke, centerX-half, centerY, centerX+half, centerY);
+                    else if (Shape == SettingsButtonShape.Back || Shape == SettingsButtonShape.Pin)
+                    {
+                        var points = Shape == SettingsButtonShape.Back
+                            ? new PointF[] { new PointF(9,4), new PointF(3,10), new PointF(9,16), new PointF(3,10), new PointF(17,10) }
+                            : new PointF[] { new PointF(12,2), new PointF(18,8), new PointF(14,10), new PointF(12,14), new PointF(9,11), new PointF(4,16), new PointF(9,11), new PointF(6,8), new PointF(10,6), new PointF(12,2) };
+                        for (int i = 0; i < points.Length; i++)
+                            points[i] = new PointF(centerX + (points[i].X - 10) * dpi, centerY + (points[i].Y - 10) * dpi);
+                        stroke.LineJoin = LineJoin.Round;
+                        g.DrawLines(stroke, points);
+                    }
+                    else
+                    {
+                        g.DrawLine(stroke, centerX-half, centerY-half, centerX+half, centerY+half);
+                        g.DrawLine(stroke, centerX+half, centerY-half, centerX-half, centerY+half);
+                    }
                 }
             }
             else TextRenderer.DrawText(g, Text, Font, ClientRectangle, ink,
@@ -336,6 +377,7 @@ namespace LumaBar
     }
     internal sealed class ModernComboBox : ComboBox
     {
+        internal bool Pill;
         [StructLayout(LayoutKind.Sequential)]
         private struct PaintInfo
         {
@@ -363,6 +405,12 @@ namespace LumaBar
             if (message.Msg == 0x0085) { message.Result=IntPtr.Zero; return; }
             base.WndProc(ref message);
         }
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (Pill && Width > 1 && Height > 1)
+                using (var shape = Ui.Round(new RectangleF(0, 0, Width, Height), Height / 2f)) Region = new Region(shape);
+        }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
@@ -372,7 +420,7 @@ namespace LumaBar
             graphics.SmoothingMode=SmoothingMode.AntiAlias;
             graphics.SetClip(new Rectangle(0,0,Width,Height),CombineMode.Intersect);
             using(Brush background=new SolidBrush(Parent == null ? Ui.Surface : Parent.BackColor)) graphics.FillRectangle(background,0,0,Width,Height);
-            using(GraphicsPath path=Ui.Round(new RectangleF(.5f,.5f,Width-1,Height-1),6*scale))using(Brush brush=new SolidBrush(Enabled?Ui.Surface:Ui.Canvas))using(Pen pen=new Pen(Focused?Ui.Accent:Ui.Border))
+            using(GraphicsPath path=Ui.Round(new RectangleF(.5f,.5f,Width-1,Height-1),Pill ? Height/2f : 6*scale))using(Brush brush=new SolidBrush(Enabled?Ui.Surface:Ui.Canvas))using(Pen pen=new Pen(Focused?Ui.Accent:Ui.Border))
             {graphics.FillPath(brush,path);graphics.DrawPath(pen,path);}
             int pad=(int)(10*scale), arrow=(int)(30*scale);
             string text=SelectedIndex>=0?GetItemText(SelectedItem):Text;
@@ -424,14 +472,20 @@ namespace LumaBar
     }
     internal sealed class ModernSlider : TrackBar
     {
+        internal bool HaloStyle;
         internal ModernSlider() { AutoSize = false; TickStyle = TickStyle.None; SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true); ValueChanged += delegate { Invalidate(); }; }
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Parent == null ? Ui.Surface : Parent.BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float scale=Math.Max(1,Font.Height/15f), left=10*scale, width=Math.Max(1,Width-20*scale), y=Height/2f;
             float value=left+width*(Value-Minimum)/Math.Max(1f,Maximum-Minimum);
-            using(Pen track=new Pen(Ui.Border,4*scale))using(Pen fill=new Pen(Enabled?Ui.Accent:Ui.Muted,4*scale)){track.StartCap=track.EndCap=fill.StartCap=fill.EndCap=LineCap.Round;e.Graphics.DrawLine(track,left,y,left+width,y);e.Graphics.DrawLine(fill,left,y,value,y);}
-            using(Brush brush=new SolidBrush(Ui.Surface))using(Pen edge=new Pen(Enabled?Ui.Accent:Ui.Muted,3*scale)){e.Graphics.FillEllipse(brush,value-7*scale,y-7*scale,14*scale,14*scale);e.Graphics.DrawEllipse(edge,value-7*scale,y-7*scale,14*scale,14*scale);}
+            using(Pen track=new Pen(HaloStyle ? Ui.Muted : Ui.Border,4*scale))using(Pen fill=new Pen(Enabled?Ui.Accent:Ui.Muted,4*scale)){track.StartCap=track.EndCap=fill.StartCap=fill.EndCap=LineCap.Round;e.Graphics.DrawLine(track,left,y,left+width,y);e.Graphics.DrawLine(fill,left,y,value,y);}
+            if (HaloStyle)
+            {
+                using (var rim = new SolidBrush(Ui.Surface)) e.Graphics.FillEllipse(rim,value-10*scale,y-10*scale,20*scale,20*scale);
+                using (var center = new SolidBrush(Enabled ? Ui.Accent : Ui.Muted)) e.Graphics.FillEllipse(center,value-5*scale,y-5*scale,10*scale,10*scale);
+            }
+            else using(Brush brush=new SolidBrush(Ui.Surface))using(Pen edge=new Pen(Enabled?Ui.Accent:Ui.Muted,3*scale)){e.Graphics.FillEllipse(brush,value-7*scale,y-7*scale,14*scale,14*scale);e.Graphics.DrawEllipse(edge,value-7*scale,y-7*scale,14*scale,14*scale);}
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-2,-2),Ui.Accent,Parent == null ? Ui.Surface : Parent.BackColor);
         }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -493,32 +547,90 @@ namespace LumaBar
     }
     internal sealed class UiMenuRenderer : ToolStripProfessionalRenderer
     {
+        private static readonly Font symbols = new Font("Segoe MDL2 Assets", 10);
+        internal static float Scale(ToolStrip menu)
+        {
+            using (Graphics g = menu.CreateGraphics()) return g.DpiX / 96f;
+        }
+        private static string Symbol(string name)
+        {
+            switch (name)
+            {
+                case "TrayOpen": return "\uE737";
+                case "TraySettings": return "\uE713";
+                case "TrayPause": return "\uE769";
+                case "TraySync": return "\uE895";
+                case "TrayRetry": return "\uE72C";
+                case "TrayRules": return "\uE71D";
+                case "TrayPace": return "\uE916";
+                case "TrayFile": return "\uE8A5";
+                case "TrayUpdate": return "\uE896";
+                case "TrayExit": return "\uE8BB";
+                default: return null;
+            }
+        }
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Ui.Surface); }
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
-        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(GraphicsPath path=Ui.Round(new RectangleF(.5f,.5f,e.ToolStrip.Width-1,e.ToolStrip.Height-1),8*e.ToolStrip.DeviceDpi/96f))using(Pen pen=new Pen(Ui.Border))e.Graphics.DrawPath(pen,path); }
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            float scale = e.Graphics.DpiX / 96f;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Ui.Round(new RectangleF(.5f,.5f,e.ToolStrip.Width-1,e.ToolStrip.Height-1),12*scale))
+            using (var pen = new Pen(Ui.Border)) e.Graphics.DrawPath(pen,path);
+        }
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if ((e.Item.Selected || e.Item.Pressed) && e.Item.Enabled)
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath path = Ui.Round(new RectangleF(1,1,e.Item.Width-2,e.Item.Height-2),5*e.ToolStrip.DeviceDpi/96f))
-                using (Brush brush = new SolidBrush(e.Item.Pressed ? Ui.AccentSoft : Ui.Hover)) e.Graphics.FillPath(brush,path);
-            }
-        }
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor=e.Item.Enabled?Ui.SelectionText(e.Item.Selected || e.Item.Pressed):Ui.Muted;base.OnRenderItemText(e); }
-        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
-        {
-            Rectangle box = e.ImageRectangle;
-            float x = box.Left + box.Width / 2f, y = box.Top + box.Height / 2f;
-            float scale = Math.Max(1, Math.Min(box.Width, box.Height) / 16f);
+            if (!(e.Item.Selected || e.Item.Pressed) || !e.Item.Enabled) return;
+            float scale = e.Graphics.DpiX / 96f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen pen = new Pen(Ui.SelectionText(e.Item.Selected), 1.5f * scale))
+            using (var path = Ui.Round(new RectangleF(3*scale,scale,e.Item.Width-6*scale,e.Item.Height-2*scale),8*scale))
+            using (var brush = new SolidBrush(Ui.AccentSoft)) e.Graphics.FillPath(brush,path);
+        }
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            float scale = e.Graphics.DpiX / 96f;
+            bool selected = e.Item.Selected || e.Item.Pressed;
+            Color ink = e.Item.Enabled ? Ui.SelectionText(selected) : Ui.Muted;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            string glyph = Symbol(e.Item.Name);
+            Rectangle icon = new Rectangle((int)(9*scale),0,(int)(22*scale),e.Item.Height);
+            if (glyph != null)
+                TextRenderer.DrawText(e.Graphics,glyph,symbols,icon,selected ? Ui.SelectionText(true) : Ui.Accent,
+                    flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            var choice = e.Item as ToolStripMenuItem;
+            if (choice != null && choice.Checked)
             {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                e.Graphics.DrawLines(pen, new[] { new PointF(x-4*scale,y), new PointF(x-1*scale,y+3*scale), new PointF(x+5*scale,y-3*scale) });
+                float x = icon.Left + icon.Width/2f, y = icon.Height/2f;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var pen = new Pen(SystemInformation.HighContrast ? ink : Ui.Accent,1.7f*scale))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    e.Graphics.DrawLines(pen,new[] { new PointF(x-5*scale,y),new PointF(x-1.5f*scale,y+3*scale),new PointF(x+5*scale,y-4*scale) });
+                }
+            }
+            var menu = (ToolStripDropDownMenu)e.ToolStrip;
+            int left = (int)((glyph != null || menu.ShowCheckMargin ? 38 : 12)*scale);
+            var rect = new Rectangle(left,0,Math.Max(1,e.Item.Width-left-(int)(24*scale)),e.Item.Height);
+            TextRenderer.DrawText(e.Graphics,e.Text,e.TextFont,rect,ink,flags | TextFormatFlags.EndEllipsis);
+        }
+        // The check shares the command icon column drawn above.
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { }
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            float inset = 12 * e.Graphics.DpiX / 96f;
+            using (var pen = new Pen(Ui.Border)) e.Graphics.DrawLine(pen,inset,e.Item.Height/2,e.Item.Width-inset,e.Item.Height/2);
+        }
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            float scale = e.Graphics.DpiX / 96f;
+            float x = e.Item.Width - 14*scale, y = e.Item.Height/2f;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(Ui.SelectionText(e.Item.Selected),1.4f*scale))
+            {
+                pen.LineJoin = LineJoin.Round;
+                e.Graphics.DrawLines(pen,new[] { new PointF(x-2*scale,y-3*scale),new PointF(x+scale,y),new PointF(x-2*scale,y+3*scale) });
             }
         }
-        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { using(Pen pen=new Pen(Ui.Border))e.Graphics.DrawLine(pen,6,e.Item.Height/2,e.Item.Width-6,e.Item.Height/2); }
-        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor=Ui.SelectionText(e.Item.Selected || e.Item.Pressed);base.OnRenderArrow(e); }
     }
 }

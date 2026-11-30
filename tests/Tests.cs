@@ -76,7 +76,7 @@ namespace LumaBar
                     }
                     return 0;
                 }
-                if (args.Length == 2 && (args[0] == "--render-menu" || args[0] == "--render-menu-pace"))
+                if (args.Length == 2 && (args[0] == "--render-menu" || args[0] == "--render-menu-pace" || args[0] == "--render-menu-rules"))
                 {
                     Application.EnableVisualStyles(); Native.EnableDpi();
                     using (TrayApp sample = new TrayApp(new Settings(), new ThemeController(new FakeStore(), new FakeJournal()), true, true))
@@ -91,6 +91,11 @@ namespace LumaBar
                             preview = pace.DropDown;
                             Check(!((ToolStripDropDownMenu)preview).ShowImageMargin && ((ToolStripDropDownMenu)preview).ShowCheckMargin,
                                 "pace submenu uses the same compact layout and shows the selected pace checkmark");
+                        }
+                        else if (args[0] == "--render-menu-rules")
+                        {
+                            var rules = (ToolStripMenuItem)menu.Items["TrayRules"];
+                            rules.ShowDropDown(); Pump(); preview = rules.DropDown;
                         }
                         else menu.Items[1].Select();
                         using (Bitmap bitmap = new Bitmap(preview.Width,preview.Height)) { preview.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size)); bitmap.Save(args[1]); }

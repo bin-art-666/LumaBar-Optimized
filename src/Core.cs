@@ -13,8 +13,9 @@ namespace LumaBar
         // Animation choice is independent from detection dwell/cooldown and glass.
         public string Transition = "soft";
         public bool MouseGlow = true;
-        public int MouseGlowRadius = 100;
-        public int MouseGlowStrength = 25;
+        internal const int DefaultGlowRadius = 40, DefaultGlowStrength = 25;
+        public int MouseGlowRadius = DefaultGlowRadius;
+        public int MouseGlowStrength = DefaultGlowStrength;
         [System.Web.Script.Serialization.ScriptIgnore]
         public int TransitionMilliseconds { get { return Transition == "off" ? 0 : Transition == "soft" ? 280 : 180; } }
         public int TimingVersion;

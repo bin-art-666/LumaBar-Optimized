@@ -13,7 +13,7 @@ namespace LumaBar
             GlowSavedPreferencesTests();
             Settings legacy = Files.Json.Deserialize<Settings>("{}"); legacy.Validate();
             Check(legacy.MouseGlow, "existing settings enable the requested mouse glow without changing glass");
-            Check(legacy.MouseGlowRadius == 100 && legacy.MouseGlowStrength == 25, "old settings retain original glow radius and strength");
+            Check(legacy.MouseGlowRadius == 40 && legacy.MouseGlowStrength == 25, "missing glow fields use the release defaults");
             foreach (Settings invalid in new[] { new Settings { MouseGlowRadius = 4 }, new Settings { MouseGlowRadius = 201 }, new Settings { MouseGlowStrength = -1 }, new Settings { MouseGlowStrength = 101 } })
             {
                 bool rejected = false; try { invalid.Validate(); } catch (ArgumentException) { rejected = true; }
@@ -37,7 +37,7 @@ namespace LumaBar
                 Check(controls.Find("MouseGlowRadiusValue", true)[0].Text == "160%" && controls.Find("MouseGlowStrengthValue", true)[0].Text == "75%", "glow slider readouts follow edits immediately");
                 preferences.Show(); Pump();
                 ((Button)pages.TabPages[0].Controls.Find("ResetMouseGlow", true)[0]).PerformClick();
-                Check(radiusControl.Value == 100 && strengthControl.Value == 25, "glow reset restores original radius and strength");
+                Check(radiusControl.Value == 40 && strengthControl.Value == 25, "glow reset restores the release defaults");
                 radiusControl.Value = 150; strengthControl.Value = 60;
                 toggle.Checked = false;
                 Check(!radiusControl.Enabled && !strengthControl.Enabled && radiusControl.Value == 150 && strengthControl.Value == 60,

@@ -2,9 +2,9 @@
 
 根据最大化窗口或桌面壁纸的明暗，自动切换 Windows 11 任务栏、开始菜单和快捷设置，并为任务栏叠加可调的透明、模糊和亚克力材质。
 
-**[下载 0.6.15.10 预览版（Windows x64）](https://github.com/bin-art-666/LumaBar-Optimized/releases/download/v0.6.15.10/LumaBar-0.6.15.10-preview-x64.zip)** · [源码包](https://github.com/bin-art-666/LumaBar-Optimized/releases/download/v0.6.15.10/LumaBar-0.6.15.10-source.zip) · [更新说明](https://github.com/bin-art-666/LumaBar-Optimized/releases/tag/v0.6.15.10) · [0.4.0 稳定版](https://github.com/bin-art-666/LumaBar/releases/tag/v0.4.0) · [构建与测试](#构建与测试) · [验证记录](VALIDATION.md) · [GPL-3.0 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+**[下载 0.6.15.11 预览版（Windows x64）](https://github.com/bin-art-666/LumaBar-Optimized/releases/download/v0.6.15.11/LumaBar-0.6.15.11-preview-x64.zip)** · [源码包](https://github.com/bin-art-666/LumaBar-Optimized/releases/download/v0.6.15.11/LumaBar-0.6.15.11-source.zip) · [更新说明](https://github.com/bin-art-666/LumaBar-Optimized/releases/tag/v0.6.15.11) · [0.4.0 稳定版](https://github.com/bin-art-666/LumaBar/releases/tag/v0.4.0) · [构建与测试](#构建与测试) · [验证记录](VALIDATION.md) · [GPL-3.0 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
-完整解压后运行 LumaBar.exe，首次启动默认使用 280 ms 柔和过渡。在“设置 → 常规 → 过渡动画”中可以改为标准或关闭。
+完整解压后运行 LumaBar.exe，首次启动默认使用 280 ms 柔和过渡，鼠标光晕半径为 40%、强度为 25%。在“设置 → 常规 → 过渡动画”中可以改为标准或关闭。
 
 ![LumaBar 主界面](docs/screenshots/main.png)
 

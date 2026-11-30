@@ -22,6 +22,7 @@ namespace LumaBar
         private readonly TrackBar blur;
         private readonly Label opacityText;
         private readonly Label blurText;
+        private readonly Label opacityValue, blurValue;
         private readonly Button color;
         private readonly Panel preview;
         private readonly GlassSettings edited;
@@ -32,44 +33,49 @@ namespace LumaBar
         internal AppearanceEditor(GlassSettings settings, string[] deviceNames = null)
         {
             edited = Files.Json.Deserialize<GlassSettings>(Files.Json.Serialize(settings));
-            Size = new Size(600, 550); BackColor = Color.White; AutoScroll = true;
-            enabled = new ModernCheckBox { Text = "启用自适应玻璃任务栏", Location = new Point(20, 12), Size = new Size(274, 28), Checked = edited.Enabled };
+            Size = new Size(730, 512); BackColor = Ui.Canvas;
+            enabled = new ModernCheckBox { Text = "启用自适应玻璃任务栏", Location = new Point(0, 12), Size = new Size(350, 28), Checked = edited.Enabled };
             Controls.Add(enabled);
-            region = new ModernCheckBox { Text = "优先分析任务栏后方壁纸", Location = new Point(300, 12), Size = new Size(275, 28), Checked = edited.TaskbarRegion };
+            region = new ModernCheckBox { Text = "优先分析任务栏后方壁纸", Location = new Point(365, 12), Size = new Size(350, 28), Checked = edited.TaskbarRegion };
             Controls.Add(region);
-            contrast = new ModernCheckBox { Text = "自动染色时增强复杂背景对比度", Location = new Point(20, 48), Size = new Size(274, 28), Checked = edited.AutoContrast };
-            perMonitor = new ModernCheckBox { Text = "按各屏壁纸分别调节染色", Location = new Point(300, 48), Size = new Size(275, 28), Checked = edited.PerMonitor };
+            contrast = new ModernCheckBox { Text = "自动染色时增强复杂背景对比度", Location = new Point(0, 48), Size = new Size(350, 28), Checked = edited.AutoContrast };
+            perMonitor = new ModernCheckBox { Text = "按各屏壁纸分别调节染色", Location = new Point(365, 48), Size = new Size(350, 28), Checked = edited.PerMonitor };
             Controls.Add(contrast); Controls.Add(perMonitor);
-            AddLabel("显示器", 20, 99, 90);
-            display = Combo(115, 95, 460, new object[] { new DisplayChoice(null, "所有显示器（默认）") }); display.Name = "Display";
+            AddLabel("显示器", 0, 99, 90);
+            display = Combo(100, 95, 630, new object[] { new DisplayChoice(null, "所有显示器（默认）") }); display.Name = "Display";
             if (deviceNames == null) deviceNames = Array.ConvertAll(Screen.AllScreens, delegate(Screen screen) { return screen.DeviceName; });
             for (int index = 0; index < deviceNames.Length; index++)
                 display.Items.Add(new DisplayChoice(deviceNames[index], "显示器 " + (index + 1) + (deviceNames[index] == Screen.PrimaryScreen.DeviceName ? " · 主屏" : "")));
             display.SelectedIndex = 0;
-            useOverride = new ModernCheckBox { Text = "为选中显示器单独设置以下外观", Location = new Point(20, 134), Size = new Size(555, 28), Name = "UseOverride" };
+            useOverride = new ModernCheckBox { Text = "为选中显示器单独设置以下外观", Location = new Point(0, 134), Size = new Size(555, 28), Name = "UseOverride" };
             Controls.Add(useOverride);
-            AddLabel("应用场景", 20, 178, 90);
-            scene = Combo(115, 174, 195, new object[] { "桌面", "普通窗口 / 分屏", "最大化 / 全屏" });
+            AddLabel("应用场景", 0, 178, 90);
+            scene = Combo(100, 174, 250, new object[] { "桌面", "普通窗口 / 分屏", "最大化 / 全屏" });
             scene.Name = "Scene";
-            preset = Combo(330, 174, 245, new object[] { "选择外观预设…", "清透玻璃", "柔和磨砂", "浓厚亚克力", "系统默认" });
+            preset = Combo(365, 174, 365, new object[] { "选择外观预设…", "清透玻璃", "柔和磨砂", "浓厚亚克力", "系统默认" });
             preset.Name = "Preset";
             preset.SelectedIndex = 0;
-            AddLabel("材质", 20, 223, 90);
-            material = Combo(115, 219, 195, new object[] { "系统默认", "透明玻璃", "模糊玻璃", "亚克力", "纯色" });
-            automatic = new ModernCheckBox { Text = "染色跟随自动明暗", Location = new Point(330, 220), Size = new Size(245, 28) };
+            AddLabel("材质", 0, 223, 90);
+            material = Combo(100, 219, 250, new object[] { "系统默认", "透明玻璃", "模糊玻璃", "亚克力", "纯色" });
+            automatic = new ModernCheckBox { Text = "染色跟随自动明暗", Location = new Point(365, 220), Size = new Size(245, 28) };
             Controls.Add(automatic);
-            opacityText = AddLabel("染色不透明度", 20, 266, 170);
-            opacity = Slider(190, 258, 385);
-            blurText = AddLabel("模糊强度", 20, 311, 170);
-            blur = Slider(190, 303, 385);
-            color = new ModernButton { Tag = "Tint", Text = "自定义染色…", Location = new Point(20, 351), Size = new Size(160, 32) };
+            opacityText = AddLabel("染色不透明度", 0, 258, 170);
+            opacityValue = ValueLabel(258);
+            opacity = Slider(0, 278, 730);
+            blurText = AddLabel("模糊强度", 0, 320, 170);
+            blurValue = ValueLabel(320);
+            blur = Slider(0, 340, 730);
+            color = new ModernButton { Shape = SettingsButtonShape.Capsule, Text = "自定义染色…", Location = new Point(0, 390), Size = new Size(128, 32) };
             Controls.Add(color);
-            line = new ModernCheckBox { Text = "显示任务栏顶部分隔线", Location = new Point(205, 352), Size = new Size(350, 28) };
+            line = new ModernCheckBox { Text = "显示任务栏顶部分隔线", Location = new Point(150, 392), Size = new Size(300, 28) };
             Controls.Add(line);
-            preview = new Panel { Location = new Point(20, 396), Size = new Size(555, 42) };
+            preview = new Panel { Location = new Point(0, 434), Size = new Size(730, 36) };
             preview.Paint += PaintPreview; Controls.Add(preview);
-            Label hint = AddLabel("当前场景临时预览，保存后应用，取消时恢复。", 20, 449, 555);
-            hint.ForeColor = Color.DimGray; hint.Font = new Font(Font.FontFamily, 9);
+            Label hint = AddLabel("当前场景临时预览，保存后应用，取消时恢复。", 0, 482, 660);
+            hint.ForeColor = Color.DimGray; hint.Font = new Font(Ui.BodyFont.FontFamily, 9);
+            foreach (Control item in new Control[] { opacity, blur, display, preview, hint })
+                item.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            Layout += delegate { preset.Width = Math.Max(1, ClientSize.Width - preset.Left); };
             scene.SelectedIndexChanged += delegate { if (loading) return; Store(); currentScene = scene.SelectedIndex; LoadScene(); Notify(); };
             material.SelectedIndexChanged += Changed;
             automatic.CheckedChanged += Changed; line.CheckedChanged += Changed;
@@ -117,7 +123,7 @@ namespace LumaBar
             preset.AccessibleName = "外观预设"; material.AccessibleName = "任务栏材质";
             opacity.AccessibleName = "染色不透明度"; blur.AccessibleName = "模糊强度";
             Ui.OrderTabStops(this);
-            Font = Ui.BodyFont; BackColor = Ui.Surface; ForeColor = Ui.Text; Ui.Apply(this);
+            Font = Ui.BodyFont; BackColor = Ui.Canvas; ForeColor = Ui.Text; Ui.Apply(this);
         }
         private bool OverrideEnabled
         {
@@ -172,7 +178,8 @@ namespace LumaBar
             automatic.Enabled = line.Enabled = custom;
             color.Enabled = custom && !automatic.Checked;
             opacity.Enabled = custom && value != "opaque"; blur.Enabled = custom && value == "blur";
-            opacityText.Text = "染色不透明度  " + opacity.Value + "%"; blurText.Text = "模糊强度  " + blur.Value;
+            opacityValue.Text = opacity.Value + "%"; blurValue.Text = blur.Value.ToString();
+            opacityText.Enabled = opacityValue.Enabled = opacity.Enabled; blurText.Enabled = blurValue.Enabled = blur.Enabled;
             preview.Invalidate();
         }
         private void PaintPreview(object sender, PaintEventArgs args)
@@ -189,11 +196,20 @@ namespace LumaBar
                 TextRenderer.DrawText(args.Graphics, half == 0 ? "浅色 · 深色图标" : "深色 · 浅色图标", Font, bounds, half == 0 ? Color.FromArgb(25, 30, 38) : Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
+        private Label ValueLabel(int y)
+        {
+            var value = AddLabel("", 645, y, 85);
+            value.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            value.TextAlign = ContentAlignment.TopRight;
+            value.ForeColor = Color.DimGray;
+            return value;
+        }
+
         private Label AddLabel(string text, int x, int y, int width)
         { Label label = new Label { Text = text, Location = new Point(x, y), Size = new Size(width, 28) }; Controls.Add(label); return label; }
         private ComboBox Combo(int x, int y, int width, object[] items)
-        { ComboBox box = new ModernComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x, y), Size = new Size(width, 30) }; box.Items.AddRange(items); Controls.Add(box); return box; }
+        { ComboBox box = new ModernComboBox { Pill = true, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x, y), Size = new Size(width, 30) }; box.Items.AddRange(items); Controls.Add(box); return box; }
         private TrackBar Slider(int x, int y, int width)
-        { TrackBar slider = new ModernSlider { Minimum = 0, Maximum = 100, TickFrequency = 10, Location = new Point(x, y), Size = new Size(width, 45) }; Controls.Add(slider); return slider; }
+        { TrackBar slider = new ModernSlider { HaloStyle = true, Minimum = 0, Maximum = 100, TickFrequency = 10, Location = new Point(x, y), Size = new Size(width, 32) }; Controls.Add(slider); return slider; }
     }
 }
