@@ -36,7 +36,7 @@ namespace LumaBar
                 radiusControl.Value = 160; strengthControl.Value = 75;
                 Check(controls.Find("MouseGlowRadiusValue", true)[0].Text == "160%" && controls.Find("MouseGlowStrengthValue", true)[0].Text == "75%", "glow slider readouts follow edits immediately");
                 preferences.Show(); Pump();
-                ((Button)pages.TabPages[0].Controls["ResetMouseGlow"]).PerformClick();
+                ((Button)pages.TabPages[0].Controls.Find("ResetMouseGlow", true)[0]).PerformClick();
                 Check(radiusControl.Value == 100 && strengthControl.Value == 25, "glow reset restores original radius and strength");
                 radiusControl.Value = 150; strengthControl.Value = 60;
                 toggle.Checked = false;

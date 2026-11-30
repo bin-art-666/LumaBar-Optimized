@@ -231,9 +231,20 @@ namespace LumaBar
             ResumeLayout(true);
         }
     }
+    internal enum SettingsButtonShape { Default, Capsule, Close }
+
     internal sealed class ModernButton : Button
     {
         internal bool Primary, Selected, Navigation;
+        internal SettingsButtonShape Shape;
+        private bool spaceDown;
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Space) { spaceDown = true; Invalidate(); }
+        }
+        protected override void OnKeyUp(KeyEventArgs e) { spaceDown = false; Invalidate(); base.OnKeyUp(e); }
+        protected override void OnLostFocus(EventArgs e) { spaceDown = false; Invalidate(); base.OnLostFocus(e); }
         private bool hover, down;
         internal ModernButton() { FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; UseVisualStyleBackColor = false; Cursor = Cursors.Hand; SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -245,13 +256,18 @@ namespace LumaBar
             e.Graphics.Clear(Parent == null ? Ui.Canvas : Parent.BackColor);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float scale = Math.Max(DeviceDpi / 96f, Height / (Navigation ? 36f : 34f));
+            if (Shape != SettingsButtonShape.Default)
+            {
+                PaintSettingsButton(e.Graphics, Math.Max(DeviceDpi / 96f, Height / (Shape == SettingsButtonShape.Close ? 30f : 34f)));
+                return;
+            }
             bool highlighted = Selected || hover || down;
             Color fill = Primary && Enabled ? Ui.Accent : Selected ? Ui.AccentSoft : highlighted ? Ui.Hover : BackColor;
             Color text = Primary && Enabled ? Ui.AccentText : highlighted ? Ui.SelectionText(true) : ForeColor;
             using (GraphicsPath path = Ui.Round(new RectangleF(.5f,.5f,Width-1,Height-1),8*scale))
             using (Brush brush = new SolidBrush(fill)) using (Pen pen = new Pen(Focused ? Ui.Accent : Ui.Border))
             {
-                e.Graphics.FillPath(brush,path);
+                if (!Navigation || highlighted) e.Graphics.FillPath(brush,path);
                 if (!Navigation || (Focused && ShowFocusCues)) e.Graphics.DrawPath(pen,path);
             }
             Rectangle caption = ClientRectangle;
@@ -265,6 +281,58 @@ namespace LumaBar
             TextRenderer.DrawText(e.Graphics,Text,Font,caption,Enabled ? text : Ui.Muted,(Navigation ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter)|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle,-4,-4), Enabled ? text : Ui.Muted, fill);
         }
+        private void PaintSettingsButton(Graphics g, float dpi)
+        {
+            bool close = Shape == SettingsButtonShape.Close;
+            bool pressed = spaceDown || (down && ClientRectangle.Contains(PointToClient(Cursor.Position)));
+            Color fill = Primary ? Ui.Accent : Ui.Surface;
+            Color ink = Primary ? Ui.AccentText : Ui.Text;
+            float radius = Math.Min(Height / 2f, (close ? 16 : 18) * dpi);
+            if (!Enabled) { fill = Ui.Surface; ink = Ui.Muted; }
+            else if (SystemInformation.HighContrast && (hover || pressed))
+            { fill = SystemColors.Highlight; ink = SystemColors.HighlightText; }
+            else if (hover || pressed)
+            {
+                Color overlay = close ? Color.FromArgb(232,69,80) : ink;
+                fill = Blend(fill, overlay, pressed ? 0.21 : 0.11);
+                if (close) ink = Ui.Dark ? Color.LightPink : Color.FromArgb(196,43,53);
+            }
+            var bounds = new RectangleF(dpi / 2, dpi / 2, Width - dpi, Height - dpi);
+            using (GraphicsPath path = Ui.Round(bounds, radius))
+            using (Brush brush = new SolidBrush(fill))
+            using (Pen border = new Pen(Primary ? fill : Ui.Border, dpi))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(border, path);
+            }
+            if (close)
+            {
+                float centerX = Width / 2f, centerY = Height / 2f;
+                float half = 16.5f * 7f / 20f * dpi;
+                using (var stroke = new Pen(ink, 1.5f * dpi))
+                {
+                    stroke.StartCap = stroke.EndCap = LineCap.Round;
+                    g.DrawLine(stroke, centerX-half, centerY-half, centerX+half, centerY+half);
+                    g.DrawLine(stroke, centerX+half, centerY-half, centerX-half, centerY+half);
+                }
+            }
+            else TextRenderer.DrawText(g, Text, Font, ClientRectangle, ink,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues)
+            {
+                bounds.Inflate(-3 * dpi, -3 * dpi);
+                using (GraphicsPath focus = Ui.Round(bounds, radius - 3 * dpi))
+                using (var pen = new Pen(ink, 1.5f * dpi)) g.DrawPath(pen, focus);
+            }
+        }
+
+        private static Color Blend(Color from, Color to, double amount)
+        {
+            return Color.FromArgb((int)Math.Round(from.R + (to.R - from.R) * amount),
+                (int)Math.Round(from.G + (to.G - from.G) * amount),
+                (int)Math.Round(from.B + (to.B - from.B) * amount));
+        }
+
     }
     internal sealed class ModernComboBox : ComboBox
     {
@@ -325,6 +393,33 @@ namespace LumaBar
             if (Checked) using (Pen pen = new Pen(Ui.AccentText,2*scale)) { pen.StartCap = pen.EndCap = LineCap.Round; e.Graphics.DrawLines(pen,new PointF[] { new PointF(4*scale,y+8*scale),new PointF(7*scale,y+11*scale),new PointF(12*scale,y+5*scale) }); }
             TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle((int)(24*scale),0,Width-(int)(24*scale),Height),Enabled ? Ui.Text : Ui.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics,ClientRectangle,Ui.Accent,Parent.BackColor);
+        }
+    }
+    internal sealed class SettingsSwitch : CheckBox
+    {
+        internal SettingsSwitch()
+        {
+            Size = new Size(50, 30);
+            Anchor = AnchorStyles.Right;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent == null ? Ui.Canvas : Parent.BackColor);
+            float unit = Math.Min(Width / 50f, Height / 30f);
+            var track = new RectangleF(4 * unit, 5 * unit, 42 * unit, 20 * unit);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath shape = Ui.Round(track, track.Height / 2))
+            using (Brush fill = new SolidBrush(Checked ? Ui.Accent : Ui.Surface))
+            using (Pen outline = new Pen(Checked ? Ui.Accent : Ui.Muted, unit))
+            using (Brush thumb = new SolidBrush(Checked ? Ui.AccentText : Ui.Muted))
+            {
+                e.Graphics.FillPath(fill, shape);
+                e.Graphics.DrawPath(outline, shape);
+                e.Graphics.FillEllipse(thumb, (Checked ? 29 : 7) * unit, 8 * unit, 14 * unit, 14 * unit);
+            }
+            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle, Ui.Accent, Ui.Canvas);
         }
     }
     internal sealed class ModernSlider : TrackBar

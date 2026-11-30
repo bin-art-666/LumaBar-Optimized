@@ -110,7 +110,7 @@ namespace LumaBar
                         if (args[0] == "--render-glow")
                         {
                             TabPage general = ((TabControl)window.Controls[0]).TabPages[0];
-                            general.ScrollControlIntoView(general.Controls["ResetMouseGlow"]); Pump();
+                            general.ScrollControlIntoView(general.Controls.Find("ResetMouseGlow", true)[0]); Pump();
                         }
                         SaveClientPreview(window,args[1]);
                     }

@@ -235,7 +235,7 @@ namespace LumaBar
         }
         protected override void OnPaint(PaintEventArgs args)
         {
-            args.Graphics.Clear(Ui.Canvas);
+            args.Graphics.Clear(Ui.Surface);
             if (Enabled && diameter > 0)
             {
                 // Paint the latest slider values once per redraw.

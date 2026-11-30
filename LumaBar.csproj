@@ -23,7 +23,7 @@
     <Reference Include="System.Web.Extensions"/><Reference Include="System.IO.Compression"/><Reference Include="System.IO.Compression.FileSystem"/>
     <Compile Include="src\Activity.cs"/><Compile Include="src\Update.cs"/><Compile Include="src\Core.cs"/><Compile Include="src\Native.cs"/>
     <Compile Include="src\Wallpaper.cs"/>
-    <Compile Include="src\Storage.cs"/><Compile Include="src\App.cs"/>
+    <Compile Include="src\Storage.cs"/><Compile Include="src\App.cs"/><Compile Include="src\SettingsGlass.cs"/>
     <Compile Include="src\Readability.cs"/><Compile Include="src\TaskbarBlend.cs"/><Compile Include="src\TaskbarGlow.cs"/><Compile Include="src\Ui.cs"/><Compile Include="src\TintPicker.cs"/>
     <Compile Include="src\Materials.cs"/><Compile Include="src\AppearanceEditor.cs"/>
     <Content Include="native\ExplorerTAP.dll"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
